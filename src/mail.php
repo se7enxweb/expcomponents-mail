@@ -96,6 +96,9 @@
  *                                             function filter_var FILTER_VALIDATE_EMAIL.
  * @property ezcMailOptions $options
  *           Options for generating mail. See {@link ezcMailOptions}.
+ * @property ezcMailDkimSigner|null $dkimSigner
+ *           If set, generate() puts a DKIM-Signature field in front of the
+ *           headers. See {@link ezcMailDkimSigner}. Default null (unsigned).
  *
  * @apichange Remove the support for the deprecated property messageID.
  *
@@ -153,6 +156,7 @@ class ezcMail extends ezcMailPart
         $this->properties['body'] = null;
         $this->properties['messageId'] = null;
         $this->properties['returnPath'] = null;
+        $this->properties['dkimSigner'] = null;
 
         if ( $options === null )
         {
@@ -194,6 +198,14 @@ class ezcMail extends ezcMailPart
                 if ( $value !== null && !$this->validateReturnPath( $value->email ) )
                 {
                     throw new ezcBaseValueException( $name, $value->email, 'a valid email address or null' );
+                }
+                $this->properties[$name] = $value;
+                break;
+
+            case 'dkimSigner':
+                if ( $value !== null && !$value instanceof ezcMailDkimSigner )
+                {
+                    throw new ezcBaseValueException( $name, $value, 'ezcMailDkimSigner or null' );
                 }
                 $this->properties[$name] = $value;
                 break;
@@ -278,6 +290,7 @@ class ezcMail extends ezcMailPart
             case 'body':
             case 'messageId':
             case 'returnPath':
+            case 'dkimSigner':
                 return $this->properties[$name];
 
             case 'messageID': // deprecated version
@@ -311,6 +324,7 @@ class ezcMail extends ezcMailPart
             case 'body':
             case 'messageId':
             case 'returnPath':
+            case 'dkimSigner':
                 return isset( $this->properties[$name] );
 
             case 'messageID': // deprecated version
@@ -352,6 +366,87 @@ class ezcMail extends ezcMailPart
     public function addBcc( ezcMailAddress $address )
     {
         $this->properties['bcc'][] = $address;
+    }
+
+    /**
+     * Returns the complete mail: headers, an empty line and the body.
+     *
+     * With a {@link ezcMailDkimSigner} in the property $dkimSigner the
+     * DKIM-Signature field is put in front of the headers. Headers and body
+     * are generated once and the signature covers exactly that text.
+     *
+     * @return string
+     */
+    public function generate()
+    {
+        // A subclass that skips the constructor has no entry for the signer.
+        $signer = isset( $this->properties['dkimSigner'] ) ? $this->properties['dkimSigner'] : null;
+        if ( $signer === null )
+        {
+            return parent::generate();
+        }
+
+        $headers = $this->generateHeaders();
+        $body = $this->generateBody();
+        $lineBreak = ezcMailTools::lineBreak();
+        $signature = $signer->signatureHeader( $headers, $body );
+        return $signature . $lineBreak . $headers . $lineBreak . $body;
+    }
+
+    /**
+     * Sets the List-Unsubscribe header (and optionally List-Unsubscribe-Post).
+     *
+     * Each entry of $uris must be an absolute URI with the scheme https, http
+     * or mailto, and must not contain white space, control characters or the
+     * characters '<', '>' and ','. All URIs are validated before any header is
+     * changed, so a failed call leaves the mail untouched.
+     *
+     * If $oneClick is true at least one https URI is required, and the header
+     * "List-Unsubscribe-Post: List-Unsubscribe=One-Click" (RFC 8058) is set.
+     * If it is false, a List-Unsubscribe-Post header set earlier is removed.
+     *
+     * @throws ezcMailException
+     *         if $uris is empty, if a URI is not valid, or if $oneClick is
+     *         true and no https URI is given
+     * @param array(string) $uris
+     * @param bool $oneClick
+     */
+    public function setListUnsubscribe( array $uris, $oneClick = false )
+    {
+        if ( count( $uris ) === 0 )
+        {
+            throw new ezcMailException( 'At least one List-Unsubscribe URI is required.' );
+        }
+
+        $hasHttps = false;
+        foreach ( $uris as $uri )
+        {
+            if ( !is_string( $uri )
+                || !preg_match( '/^(https|http|mailto):[^\x00-\x20\x7F-\xFF<>,]+\z/i', $uri ) )
+            {
+                $shown = is_string( $uri ) ? addcslashes( $uri, "\0..\37\177" ) : gettype( $uri );
+                throw new ezcMailException( "Invalid List-Unsubscribe URI '{$shown}': expected an https, http or mailto URI without white space, control characters, '<', '>' or ','." );
+            }
+            if ( strncasecmp( $uri, 'https:', 6 ) === 0 )
+            {
+                $hasHttps = true;
+            }
+        }
+
+        if ( $oneClick && !$hasHttps )
+        {
+            throw new ezcMailException( 'One-click unsubscribe requires at least one https URI in List-Unsubscribe.' );
+        }
+
+        $this->setHeader( 'List-Unsubscribe', '<' . implode( '>, <', $uris ) . '>' );
+        if ( $oneClick )
+        {
+            $this->setHeader( 'List-Unsubscribe-Post', 'List-Unsubscribe=One-Click' );
+        }
+        else
+        {
+            unset( $this->headers['List-Unsubscribe-Post'] );
+        }
     }
 
     /**

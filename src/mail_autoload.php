@@ -49,6 +49,8 @@ return array(
     'ezcMailComposerOptions'            => 'Mail/options/composer_options.php',
     'ezcMailContentDispositionHeader'   => 'Mail/structs/content_disposition_header.php',
     'ezcMailDeliveryStatus'             => 'Mail/parts/delivery_status.php',
+    'ezcMailDkimOptions'                => 'Mail/options/dkim_options.php',
+    'ezcMailDkimSigner'                 => 'Mail/dkim/dkim_signer.php',
     'ezcMailDeliveryStatusParser'       => 'Mail/parser/parts/delivery_status_parser.php',
     'ezcMailFeedbackReport'             => 'Mail/parts/feedback_report.php',
     'ezcMailFeedbackReportParser'       => 'Mail/parser/parts/feedback_report_parser.php',
@@ -96,6 +98,7 @@ return array(
     'ezcMailTransportMta'               => 'Mail/transports/mta/transport_mta.php',
     'ezcMailTransportSmtp'              => 'Mail/transports/smtp/transport_smtp.php',
     'ezcMailVariableSet'                => 'Mail/transports/variable/var_set.php',
+    'ezcMailVerp'                       => 'Mail/verp.php',
     'ezcMailVirtualFile'                => 'Mail/parts/fileparts/virtual_file.php',
 );
 ?>
