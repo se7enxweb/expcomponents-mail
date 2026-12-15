@@ -33,6 +33,20 @@ vendor/bin/phpunit
 
 The suite runs on every push for PHP 7.4, 8.0, 8.1, 8.2, 8.3, 8.4, 8.5 and 8.6.
 
+The IMAP, POP3 and SMTP transports are also tested against real servers
+(`tests/transports`, own configuration):
+
+```bash
+MAIL_TEST_HOST=127.0.0.1 vendor/bin/phpunit -c phpunit.transports.xml.dist
+```
+
+Without `MAIL_TEST_HOST` those tests are skipped. The CI workflow runs them on
+PHP 8.0 and 8.6 against Dovecot 2.4 (IMAP, IMAPS, POP3, POP3S, SMTP submission
+with PLAIN, LOGIN, CRAM-MD5 and DIGEST-MD5) and Mailpit (SMTP without
+authentication, with STARTTLS and over implicit TLS), with seeded mailboxes.
+How the servers are set up and seeded, and the variables that point the tests
+at other servers: `tests/transports/server/README.md`.
+
 ## PHP 8.6 compatibility
 
 The component runs on PHP 8.6 without deprecations from its own code.
@@ -71,15 +85,30 @@ registered its autoloader with `__autoload()`, which PHP 8.0 removed; it now use
 
 - Code paths the tests do not reach, including deprecated functions kept behind a
   PHP version check and properties set dynamically by calling code.
-- The IMAP and POP3 transports are not covered: their tests (`tests/transports`)
-  need live servers and are excluded from the suite, as in CI. The SMTP transport is
-  covered through the fake SMTP server in `tests/local_smtp`, including STARTTLS.
+- The live transport tests (`tests/transports`) cover Dovecot and Mailpit. Other
+  servers word their replies differently, order FETCH items differently or offer
+  other extensions; the tests compare the parts of the replies the transports
+  rely on, not the server's own wording. A few tests stay skipped even with the
+  servers running:
+  - `testTopGmail` and `testTopGmailHeadersOnly` (IMAP) need the upstream
+    project's Gmail account and the message it held.
+  - `testConnectionSSLv2` and `testConnectionSSLv3` (SMTP) need the `sslv2://`
+    and `sslv3://` stream transports, which PHP built against OpenSSL 1.1 or
+    later does not have.
+  - The NTLM tests (SMTP) need the `mcrypt` extension, which PHP no longer
+    ships, and the three live ones also a server that offers AUTH NTLM, which
+    Dovecot 2.4 does not (they run with `MAIL_TEST_SMTP_NTLM=1`). Without
+    `mcrypt` the transport leaves NTLM out, which `tests/local_smtp` covers.
+  - `testDefaultPort` and `testServerSSLDefaultPort` (IMAP) run only when the
+    server listens on the default ports 143 and 993, as in CI.
+- The SMTP transport is also covered through the fake SMTP server in
+  `tests/local_smtp`, including STARTTLS.
 - Behaviour of the `iconv`, `mbstring`, `openssl` and `fileinfo` extensions (charset
   conversion, TLS negotiation, MIME detection) can differ between PHP builds and
   platforms.
 - Two tests, `testAddAttachmentUnreadable` and `testMailHtmlWithImagesUnreadable`,
-  fail when the suite runs as root, because root can read a file with mode 0000.
-  This is the same on every PHP version; run the suite as an ordinary user.
+  are skipped when the suite runs as root, because root can read a file with mode
+  0000; run the suite as an ordinary user to cover them.
 - Third-party dependencies, including `se7enxweb/expcomponents-base`, are checked
   in their own repositories.
 

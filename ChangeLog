@@ -1,3 +1,42 @@
+1.10.8 - Tuesday 15 December 2026
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+- Added: The IMAP, POP3 and SMTP transport tests (tests/transports) run on
+  PHPUnit 9 against live servers: Dovecot 2.4 for IMAP, IMAPS, POP3, POP3S
+  and SMTP submission with PLAIN, LOGIN, CRAM-MD5 and DIGEST-MD5, Mailpit for
+  SMTP without authentication with STARTTLS and over implicit TLS. The
+  servers are located through MAIL_TEST_* environment variables and the
+  tests are skipped when MAIL_TEST_HOST is not set. tests/transports/server
+  holds the Dovecot configuration, the accounts, the seed script and the
+  seeded messages (rebuilt from the pine fixtures with the sizes, subjects,
+  dates and UIDs the tests expect). Run them with
+  vendor/bin/phpunit -c phpunit.transports.xml.dist.
+- Added: CI job "Live mail servers" on PHP 8.0 and 8.6 that starts the
+  servers, seeds the mailboxes, runs the transport tests and checks that the
+  sent messages reached Mailpit and the sendmail sink.
+- Fixed: SMTP DIGEST-MD5 sends no realm when the server's challenge offers
+  none, and uses the empty realm in the digest (RFC 2831, 2.1.2). It used to
+  send the host name, which servers that take the realm as the user's domain
+  (Dovecot, Cyrus) turned into "user@host" and refused.
+- Fixed: IMAP fetchSizes() with uidReferencing reads the size and UID in
+  either order; Dovecot sends "(UID 23 RFC822.SIZE 1539)", which was not
+  parsed (undefined array key).
+- Fixed: IMAP getNextTag() no longer increments a string, which is
+  deprecated as of PHP 8.3.
+- Fixed: IMAP renameMailbox() and deleteMailbox() without a selected mailbox,
+  searchMailbox() without criteria and append() of a null message no longer
+  pass null to string functions (deprecated as of PHP 8.1).
+- Fixed: IMAP fetchFlags() and fetchSizes() name the requested messages in
+  their error message instead of "Array"; fetchSizes() says "sizes" instead
+  of "flags".
+- Fixed: ezcMailStorageSet declares its $set property (dynamic properties are
+  deprecated as of PHP 8.2) and writes nothing for the null that ends a mail.
+- Fixed: Parsing an EHLO reply never passes null to trim().
+- Fixed: testAddAttachmentUnreadable and testMailHtmlWithImagesUnreadable
+  are skipped when the suite runs as root, which can read a file with mode
+  0000. Tests only.
+
+
 1.10.7 - Tuesday 15 December 2026
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
