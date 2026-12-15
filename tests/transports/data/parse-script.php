@@ -1,9 +1,6 @@
 <?php
 require dirname( __FILE__ ) . '/../../../../Base/src/base.php';
-function __autoload( $className )
-{
-    ezcBase::autoload( $className );
-}
+spl_autoload_register( array( 'ezcBase', 'autoload' ) );
 $parser = new ezcMailParser();
 
 $set = new ezcMailFileSet( array( 'php://stdin' ) );
