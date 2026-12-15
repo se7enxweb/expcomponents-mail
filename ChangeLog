@@ -1,3 +1,15 @@
+1.10.7 - Tuesday 15 December 2026
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+- Updated: Tested on PHP 8.6. The test suite passes on 8.6 with deprecations
+  turned into errors, every file in src/ and tests/ lints on PHP 7.4, 8.0 and
+  8.6, CI runs the suite on 8.6, and the README has a section "PHP 8.6
+  compatibility" on what was checked and where problems could still come up.
+- Fixed: tests/transports/data/parse-script.php registers its autoloader with
+  spl_autoload_register() instead of __autoload(), which PHP 8.0 removed.
+  Tests only.
+
+
 1.10.6 - Wednesday 9 December 2026
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
