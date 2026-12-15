@@ -1040,7 +1040,7 @@ class ezcMailImapTransport
             throw new ezcMailTransportException( "Can't call renameMailbox() when not successfully logged in." );
         }
 
-        if ( strtolower( $this->selectedMailbox ) == strtolower( $mailbox ) )
+        if ( $this->selectedMailbox !== null && strtolower( $this->selectedMailbox ) == strtolower( $mailbox ) )
         {
             throw new ezcMailTransportException( "Can't rename the currently selected mailbox." );
         }
@@ -1079,7 +1079,7 @@ class ezcMailImapTransport
             throw new ezcMailTransportException( "Can't call deleteMailbox() when not successfully logged in." );
         }
 
-        if ( strtolower( $this->selectedMailbox ) == strtolower( $mailbox ) )
+        if ( $this->selectedMailbox !== null && strtolower( $this->selectedMailbox ) == strtolower( $mailbox ) )
         {
             throw new ezcMailTransportException( "Can't delete the currently selected mailbox." );
         }
@@ -1397,8 +1397,14 @@ class ezcMailImapTransport
             {
                 if ( $this->options->uidReferencing )
                 {
-                    preg_match( '/\*\s.*\sFETCH\s\(RFC822\.SIZE\s(.*)\sUID\s(.*)\)/U', $response, $matches );
-                    $sizes[intval( $matches[2] )] = (int) $matches[1];
+                    // the server may send UID and RFC822.SIZE in either
+                    // order: "(RFC822.SIZE 1539 UID 23)" or (Dovecot)
+                    // "(UID 23 RFC822.SIZE 1539)"
+                    if ( preg_match( '/\sFETCH\s\(.*\bUID\s(\d+)/', $response, $uidMatch ) &&
+                         preg_match( '/\sFETCH\s\(.*\bRFC822\.SIZE\s(\d+)/', $response, $sizeMatch ) )
+                    {
+                        $sizes[intval( $uidMatch[1] )] = (int) $sizeMatch[1];
+                    }
                 }
                 else
                 {
@@ -1412,7 +1418,7 @@ class ezcMailImapTransport
 
         if ( $this->responseType( $response ) != self::RESPONSE_OK )
         {
-            throw new ezcMailTransportException( "The IMAP server could not fetch flags for the messages '{$messages}': {$response}." );
+            throw new ezcMailTransportException( "The IMAP server could not fetch the sizes of the messages '{$ids}': {$response}." );
         }
         return $sizes;
     }
@@ -1997,7 +2003,7 @@ class ezcMailImapTransport
             throw new ezcMailTransportException( "Can't call searchMailbox() on the IMAP transport when a mailbox is not selected." );
         }
 
-        $criteria = trim( $criteria );
+        $criteria = trim( (string) $criteria );
         if ( empty( $criteria ) )
         {
             $criteria = 'ALL';
@@ -2367,7 +2373,7 @@ class ezcMailImapTransport
 
         if ( $this->responseType( $response ) != self::RESPONSE_OK )
         {
-            throw new ezcMailTransportException( "The IMAP server could not fetch flags for the messages '{$messages}': {$response}." );
+            throw new ezcMailTransportException( "The IMAP server could not fetch flags for the messages '{$ids}': {$response}." );
         }
         return $flags;
     }
@@ -2837,7 +2843,7 @@ class ezcMailImapTransport
         }
 
         $tag = $this->getNextTag();
-        $mailSize = strlen( $mail );
+        $mailSize = strlen( (string) $mail );
         if ( !is_null( $flags ) )
         {
             for ( $i = 0; $i < count( $flags ); $i++ )
@@ -3135,7 +3141,8 @@ class ezcMailImapTransport
         }
         if ( $tagNumber == 10000 )
         {
-            $tagLetter++;
+            // Not $tagLetter++: incrementing a string is deprecated as of PHP 8.3
+            $tagLetter = chr( ord( $tagLetter ) + 1 );
             $tagNumber = 0;
         }
         $this->currentTag = $tagLetter . sprintf( "%04s", $tagNumber );
