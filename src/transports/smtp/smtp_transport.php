@@ -737,7 +737,7 @@ class ezcMailSmtpTransport implements ezcMailTransport
     protected static function parseEhloCapabilities( $response )
     {
         $capabilities = array();
-        $lines = preg_split( "/\r\n|\n|\r/", trim( $response ) );
+        $lines = preg_split( "/\r\n|\n|\r/", trim( (string) $response ) );
         array_shift( $lines );
         foreach ( $lines as $line )
         {
@@ -955,7 +955,11 @@ class ezcMailSmtpTransport implements ezcMailTransport
         $algorithm = trim( $params['algorithm'], '"' );
 
         $qop = 'auth';
-        $realm = isset( $params['realm'] ) ? trim( $params['realm'], '"' ) : $this->serverHost;
+        // Without a realm in the challenge the response carries none and A1
+        // uses the empty realm (RFC 2831, 2.1.2). Sending the host name
+        // instead made servers that treat the realm as the user's domain
+        // (Dovecot, Cyrus) look up "user@host" and refuse the login.
+        $realm = isset( $params['realm'] ) ? trim( $params['realm'], '"' ) : '';
         $cnonce = $this->generateNonce( 32 );
         $digestUri = "smtp/{$this->serverHost}";
         $nc = '00000001';
@@ -979,6 +983,10 @@ class ezcMailSmtpTransport implements ezcMailTransport
             'response' => $response,
             'maxbuf' => $maxbuf
             );
+        if ( $realm === '' )
+        {
+            unset( $loginParams['realm'] );
+        }
 
         $parts = array();
         foreach ( $loginParams as $key => $value )

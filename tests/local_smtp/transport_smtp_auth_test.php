@@ -147,6 +147,33 @@ class ezcMailTransportSmtpAuthTest extends ezcMailTransportSmtpLocalTestCase
                            array_slice( $server->commands(), 0, 4 ) );
     }
 
+    public function testAuthDigestMd5WithoutRealmSendsNoRealm()
+    {
+        $server = $this->startServer( array(
+            'ehlo' => "250-localhost\n250 AUTH DIGEST-MD5",
+            'sequence' => array(
+                '334 ' . base64_encode( 'nonce="OA6MG9tEQGm2hh",qop="auth",charset=utf-8,algorithm=md5-sess' ),
+                '535 Authentication failed',
+            ),
+        ) );
+        try
+        {
+            self::createTransport( $server, 'user', 'secret' )->send( self::createMail() );
+            $this->fail( 'Expected exception was not thrown.' );
+        }
+        catch ( ezcMailTransportException $e )
+        {
+        }
+
+        $commands = $server->commands();
+        $this->assertSame( 'AUTH DIGEST-MD5', $commands[1] );
+        $response = base64_decode( $commands[2] );
+        $this->assertStringContainsString( 'username="user"', $response );
+        $this->assertStringContainsString( 'nonce="OA6MG9tEQGm2hh"', $response );
+        // no realm offered, none sent: the server must not see "user@localhost"
+        $this->assertStringNotContainsString( 'realm=', $response );
+    }
+
     public function testAuthFailsIfAllMethodsFail()
     {
         $server = $this->startServer( array(
