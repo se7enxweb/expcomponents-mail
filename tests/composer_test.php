@@ -39,6 +39,18 @@ class ezcMailComposerTest extends ezcTestCase
 	}
 
     /**
+     * Skips the current test when the suite runs as root, which can read and
+     * write files whatever their permissions are.
+     */
+    protected function skipIfRoot()
+    {
+        if ( function_exists( 'posix_geteuid' ) && posix_geteuid() === 0 )
+        {
+            $this->markTestSkipped( 'Running as root: file permissions are not enforced for root.' );
+        }
+    }
+
+    /**
      * Parses $mailSource to a mail object and checks that the mail contains
      * the $expectedParts mail parts in order.
      *
@@ -121,6 +133,8 @@ class ezcMailComposerTest extends ezcTestCase
      */
     public function testAddAttachmentUnreadable()
     {
+        $this->skipIfRoot();
+
         $tempDir = $this->createTempDir( 'ezcMailComposerTest' );
         $fileName = $tempDir . "/fly_unreadable.jpg";
         $fileHandle = fopen( $fileName, "wb" );
@@ -462,6 +476,8 @@ class ezcMailComposerTest extends ezcTestCase
      */
     public function testMailHtmlWithImagesUnreadable()
     {
+        $this->skipIfRoot();
+
         $tempDir = $this->createTempDir( 'ezcMailComposerTest' );
         $fileName = $tempDir . "/fly_unreadable.jpg";
         $fileHandle = fopen( $fileName, "wb" );
