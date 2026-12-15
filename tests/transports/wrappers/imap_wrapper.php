@@ -126,4 +126,42 @@ class ezcMailImapTransportWrapper extends ezcMailImapTransport
         $this->state = $status;
     }
 }
+/**
+ * An IMAP transport that talks to the server as usual until setResponses()
+ * is called; from then on getResponse() returns the given lines one after
+ * the other instead of reading from the server.
+ *
+ * The tests use it to log in and select a mailbox on the live server and
+ * then make the command under test receive a failure reply. (A mock of
+ * getResponse() alone no longer works for that: authenticate() itself reads
+ * the CAPABILITY reply through getResponse().)
+ *
+ * @package Mail
+ * @subpackage Tests
+ * @access private
+ */
+class ezcMailImapTransportScriptedWrapper extends ezcMailImapTransportWrapper
+{
+    private $responses = null;
+
+    /**
+     * Makes getResponse() return the lines in $responses one after the
+     * other (null when they are used up).
+     *
+     * @param array(string) $responses
+     */
+    public function setResponses( array $responses )
+    {
+        $this->responses = $responses;
+    }
+
+    public function getResponse( $tag, $response = null )
+    {
+        if ( $this->responses === null )
+        {
+            return ezcMailImapTransport::getResponse( $tag, $response );
+        }
+        return array_shift( $this->responses );
+    }
+}
 ?>

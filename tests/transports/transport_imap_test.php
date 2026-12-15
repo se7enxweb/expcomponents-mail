@@ -25,6 +25,7 @@
  * @subpackage Tests
  */
 
+require_once __DIR__ . '/server/live_server.php';
 include_once( 'wrappers/imap_wrapper.php' );
 include_once( 'wrappers/imap_custom_wrapper.php' );
 
@@ -32,30 +33,39 @@ include_once( 'wrappers/imap_custom_wrapper.php' );
  * @package Mail
  * @subpackage Tests
  */
-class ezcMailTransportImapTest extends ezcTestCase
+class ezcMailTransportImapTest extends ezcMailLiveServerTestCase
 {
-    private static $ids = array();
-    private static $sizes = array();
+    private static $ids = array( 23, 24, 25, 26 );
+    private static $sizes = array( 1539, 64072, 1696, 1725 );
 
-    private static $server = 'mta1.ez.no';
-    private static $serverSSL = 'ezctest.ez.no';
-    private static $port = 143;
-    private static $portSSL = 993;
-    private static $user = 'ezcomponents@mail.ez.no';
-    private static $password = 'ezcomponents';
-    private static $userSSL = 'as';
-    private static $passwordSSL = 'wee123';
+    private static $server;
+    private static $serverSSL;
+    private static $port;
+    private static $portSSL;
+    private static $user;
+    private static $password;
+    private static $userSSL;
+    private static $passwordSSL;
 
-    public static function suite()
+    protected function setUp(): void
     {
-        self::$ids = array( 23, 24, 25, 26 );
-        self::$sizes = array( 1539, 64072, 1696, 1725 );
-
-        return new PHPUnit\Framework\TestSuite( __CLASS__ );
+        parent::setUp();
+        self::$server = ezcMailLiveServer::host();
+        self::$serverSSL = ezcMailLiveServer::host();
+        self::$port = ezcMailLiveServer::port( 'IMAP_PORT', 143 );
+        self::$portSSL = ezcMailLiveServer::port( 'IMAPS_PORT', 993 );
+        self::$user = ezcMailLiveServer::get( 'USER', 'ezcomponents@mail.ez.no' );
+        self::$password = ezcMailLiveServer::get( 'PASSWORD', 'ezcomponents' );
+        self::$userSSL = ezcMailLiveServer::get( 'SSL_USER', 'as' );
+        self::$passwordSSL = ezcMailLiveServer::get( 'SSL_PASSWORD', 'wee123' );
     }
 
-    public function tearDown()
+    protected function tearDown(): void
     {
+        if ( !ezcMailLiveServer::isConfigured() )
+        {
+            return;
+        }
         $imap = new ezcMailImapTransport( self::$server, self::$port );
         $imap->authenticate( self::$user, self::$password );
         try
@@ -259,19 +269,17 @@ class ezcMailTransportImapTest extends ezcTestCase
 
     public function testWrapperMockListMessagesNotEmptyFail()
     {
-        $imap = $this->getMock( 'ezcMailImapTransportWrapper', array( 'getResponse' ), array( self::$server, self::$port ) );
-        $imap->expects( $this->any() )
-             ->method( 'getResponse' )
-             ->will( $this->onConsecutiveCalls(
-                        $this->returnValue( 'XXXXX OK XXXXX' ),
-                        $this->returnValue( 'XXXXX * SEARCH completed' ),
-                        $this->returnValue( 'XXXXX OK XXXXX' ),
-                        $this->returnValue( 'XXXXX OK XXXXX' ),
-                        $this->returnValue( 'XXXXX BAD XXXXX' )
-                   ) );
+        // LOGIN and SELECT go to the live server, the command under test
+        // reads the scripted responses
+        $imap = new ezcMailImapTransportScriptedWrapper( self::$server, self::$port );
         $imap->authenticate( self::$user, self::$password );
         $imap->selectMailbox( 'inbox' );
-
+        $imap->setResponses( array(
+                        'XXXXX * SEARCH completed',
+                        'XXXXX OK XXXXX',
+                        'XXXXX OK XXXXX',
+                        'XXXXX BAD XXXXX'
+                   ) );
         try
         {
             $imap->listMessages();
@@ -286,17 +294,15 @@ class ezcMailTransportImapTest extends ezcTestCase
 
     public function testWrapperMockListUniqueIdentifiersSingleFail()
     {
-        $imap = $this->getMock( 'ezcMailImapTransportWrapper', array( 'getResponse' ), array( self::$server, self::$port ) );
-        $imap->expects( $this->any() )
-             ->method( 'getResponse' )
-             ->will( $this->onConsecutiveCalls(
-                        $this->returnValue( 'XXXXX OK XXXXX' ),
-                        $this->returnValue( 'XXXXX * SEARCH completed' ),
-                        $this->returnValue( 'XXXXX BAD XXXXX' )
-                   ) );
+        // LOGIN and SELECT go to the live server, the command under test
+        // reads the scripted responses
+        $imap = new ezcMailImapTransportScriptedWrapper( self::$server, self::$port );
         $imap->authenticate( self::$user, self::$password );
         $imap->selectMailbox( 'inbox' );
-
+        $imap->setResponses( array(
+                        'XXXXX * SEARCH completed',
+                        'XXXXX BAD XXXXX'
+                   ) );
         try
         {
             $imap->listUniqueIdentifiers( 1 );
@@ -311,17 +317,15 @@ class ezcMailTransportImapTest extends ezcTestCase
 
     public function testWrapperMockSearchMailboxFail()
     {
-        $imap = $this->getMock( 'ezcMailImapTransportWrapper', array( 'getResponse' ), array( self::$server, self::$port ) );
-        $imap->expects( $this->any() )
-             ->method( 'getResponse' )
-             ->will( $this->onConsecutiveCalls(
-                        $this->returnValue( 'XXXXX OK XXXXX' ),
-                        $this->returnValue( 'XXXXX * SEARCH completed' ),
-                        $this->returnValue( 'XXXXX BAD XXXXX' )
-                   ) );
+        // LOGIN and SELECT go to the live server, the command under test
+        // reads the scripted responses
+        $imap = new ezcMailImapTransportScriptedWrapper( self::$server, self::$port );
         $imap->authenticate( self::$user, self::$password );
         $imap->selectMailbox( 'inbox' );
-
+        $imap->setResponses( array(
+                        'XXXXX * SEARCH completed',
+                        'XXXXX BAD XXXXX'
+                   ) );
         try
         {
             $imap->searchMailbox();
@@ -343,17 +347,14 @@ class ezcMailTransportImapTest extends ezcTestCase
         $connection->expects( $this->any() )
                    ->method( 'sendData' )
                    ->will( $this->returnValue( false ) );
-        $imap = new ezcMailImapTransportWrapper( self::$server, self::$port );
-        $imap = $this->getMock( 'ezcMailImapTransportWrapper', array( 'getResponse' ), array( self::$server, self::$port ) );
-        $imap->expects( $this->any() )
-             ->method( 'getResponse' )
-             ->will( $this->onConsecutiveCalls(
-                        $this->returnValue( 'XXXXX OK XXXXX' ),
-                        $this->returnValue( 'XXXXX BAD XXXXX' )
-                   ) );
+        // LOGIN and SELECT go to the live server, the command under test
+        // reads the scripted responses
+        $imap = new ezcMailImapTransportScriptedWrapper( self::$server, self::$port );
         $imap->authenticate( self::$user, self::$password );
         $imap->selectMailbox( 'inbox' );
-
+        $imap->setResponses( array(
+                        'XXXXX BAD XXXXX'
+                   ) );
         $imap->setConnection( $connection );
 
         try
@@ -370,17 +371,14 @@ class ezcMailTransportImapTest extends ezcTestCase
 
     public function testWrapperMockNoopFail()
     {
-        $imap = new ezcMailImapTransportWrapper( self::$server, self::$port );
-        $imap = $this->getMock( 'ezcMailImapTransportWrapper', array( 'getResponse' ), array( self::$server, self::$port ) );
-        $imap->expects( $this->any() )
-             ->method( 'getResponse' )
-             ->will( $this->onConsecutiveCalls(
-                        $this->returnValue( 'XXXXX OK XXXXX' ),
-                        $this->returnValue( 'XXXXX BAD XXXXX' )
-                   ) );
+        // LOGIN and SELECT go to the live server, the command under test
+        // reads the scripted responses
+        $imap = new ezcMailImapTransportScriptedWrapper( self::$server, self::$port );
         $imap->authenticate( self::$user, self::$password );
         $imap->selectMailbox( 'inbox' );
-
+        $imap->setResponses( array(
+                        'XXXXX BAD XXXXX'
+                   ) );
         try
         {
             $imap->noop();
@@ -395,16 +393,14 @@ class ezcMailTransportImapTest extends ezcTestCase
 
     public function testWrapperMockGetHierarchyDelimiterFail()
     {
-        $imap = new ezcMailImapTransportWrapper( self::$server, self::$port );
-        $imap = $this->getMock( 'ezcMailImapTransportWrapper', array( 'getResponse' ), array( self::$server, self::$port ) );
-        $imap->expects( $this->any() )
-             ->method( 'getResponse' )
-             ->will( $this->onConsecutiveCalls(
-                        $this->returnValue( '* LIST (\Noselect) "/" ""' ),
-                        $this->returnValue( 'XXXXX BAD XXXXX' )
-                   ) );
+        // LOGIN and SELECT go to the live server, the command under test
+        // reads the scripted responses
+        $imap = new ezcMailImapTransportScriptedWrapper( self::$server, self::$port );
         $imap->authenticate( self::$user, self::$password );
-
+        $imap->setResponses( array(
+                        '* LIST (\Noselect) "/" ""',
+                        'XXXXX BAD XXXXX'
+                   ) );
         try
         {
             $imap->getHierarchyDelimiter();
@@ -419,15 +415,13 @@ class ezcMailTransportImapTest extends ezcTestCase
 
     public function testWrapperMockGetHierarchyDelimiterWrongFail()
     {
-        $imap = new ezcMailImapTransportWrapper( self::$server, self::$port );
-        $imap = $this->getMock( 'ezcMailImapTransportWrapper', array( 'getResponse' ), array( self::$server, self::$port ) );
-        $imap->expects( $this->any() )
-             ->method( 'getResponse' )
-             ->will( $this->onConsecutiveCalls(
-                        $this->returnValue( '* LIST (\Noselect)' )
-                   ) );
+        // LOGIN and SELECT go to the live server, the command under test
+        // reads the scripted responses
+        $imap = new ezcMailImapTransportScriptedWrapper( self::$server, self::$port );
         $imap->authenticate( self::$user, self::$password );
-
+        $imap->setResponses( array(
+                        '* LIST (\Noselect)'
+                   ) );
         try
         {
             $imap->getHierarchyDelimiter();
@@ -449,17 +443,14 @@ class ezcMailTransportImapTest extends ezcTestCase
         $connection->expects( $this->any() )
                    ->method( 'sendData' )
                    ->will( $this->returnValue( false ) );
-        $imap = new ezcMailImapTransportWrapper( self::$server, self::$port );
-        $imap = $this->getMock( 'ezcMailImapTransportWrapper', array( 'getResponse' ), array( self::$server, self::$port ) );
-        $imap->expects( $this->any() )
-             ->method( 'getResponse' )
-             ->will( $this->onConsecutiveCalls(
-                        $this->returnValue( 'XXXXX OK XXXXX' ),
-                        $this->returnValue( 'XXXXX BAD XXXXX' )
-                   ) );
+        // LOGIN and SELECT go to the live server, the command under test
+        // reads the scripted responses
+        $imap = new ezcMailImapTransportScriptedWrapper( self::$server, self::$port );
         $imap->authenticate( self::$user, self::$password );
         $imap->selectMailbox( 'inbox' );
-
+        $imap->setResponses( array(
+                        'XXXXX BAD XXXXX'
+                   ) );
         $imap->setConnection( $connection );
 
         try
@@ -480,23 +471,22 @@ class ezcMailTransportImapTest extends ezcTestCase
         $connection->expects( $this->any() )
                    ->method( 'getLine' )
                    ->will( $this->onConsecutiveCalls(
-                              $this->returnValue( '+ XXXXX' ),
-                              $this->returnValue( '* XXXXX' )
+                              $this->returnValue( '* XXXXX' ),
+                              // capability() reads up to the tagged reply
+                              // (A0003, after LOGIN and SELECT)
+                              $this->returnValue( 'A0003 BAD XXXXX' )
                          ) );
         $connection->expects( $this->any() )
                    ->method( 'sendData' )
                    ->will( $this->returnValue( false ) );
-        $imap = new ezcMailImapTransportWrapper( self::$server, self::$port );
-        $imap = $this->getMock( 'ezcMailImapTransportWrapper', array( 'getResponse' ), array( self::$server, self::$port ) );
-        $imap->expects( $this->any() )
-             ->method( 'getResponse' )
-             ->will( $this->onConsecutiveCalls(
-                        $this->returnValue( 'XXXXX OK XXXXX' ),
-                        $this->returnValue( 'XXXXX BAD XXXXX' )
-                   ) );
+        // LOGIN and SELECT go to the live server, the command under test
+        // reads the scripted responses
+        $imap = new ezcMailImapTransportScriptedWrapper( self::$server, self::$port );
         $imap->authenticate( self::$user, self::$password );
         $imap->selectMailbox( 'inbox' );
-
+        $imap->setResponses( array(
+                        'XXXXX BAD XXXXX'
+                   ) );
         $imap->setConnection( $connection );
 
         try
@@ -517,18 +507,15 @@ class ezcMailTransportImapTest extends ezcTestCase
         $connection->expects( $this->any() )
                    ->method( 'sendData' )
                    ->will( $this->returnValue( false ) );
-        $imap = new ezcMailImapTransportWrapper( self::$server, self::$port );
-        $imap = $this->getMock( 'ezcMailImapTransportWrapper', array( 'getResponse' ), array( self::$server, self::$port ) );
-        $imap->expects( $this->any() )
-             ->method( 'getResponse' )
-             ->will( $this->onConsecutiveCalls(
-                        $this->returnValue( 'XXXXX OK XXXXX' ),
-                        $this->returnValue( 'XXXXX * SEARCH Completed' ),
-                        $this->returnValue( 'XXXXX BAD XXXXX' )
-                   ) );
+        // LOGIN and SELECT go to the live server, the command under test
+        // reads the scripted responses
+        $imap = new ezcMailImapTransportScriptedWrapper( self::$server, self::$port );
         $imap->authenticate( self::$user, self::$password );
         $imap->selectMailbox( 'inbox' );
-
+        $imap->setResponses( array(
+                        'XXXXX * SEARCH Completed',
+                        'XXXXX BAD XXXXX'
+                   ) );
         $imap->setConnection( $connection );
 
         try
@@ -549,17 +536,14 @@ class ezcMailTransportImapTest extends ezcTestCase
         $connection->expects( $this->any() )
                    ->method( 'sendData' )
                    ->will( $this->returnValue( false ) );
-        $imap = new ezcMailImapTransportWrapper( self::$server, self::$port );
-        $imap = $this->getMock( 'ezcMailImapTransportWrapper', array( 'getResponse' ), array( self::$server, self::$port ) );
-        $imap->expects( $this->any() )
-             ->method( 'getResponse' )
-             ->will( $this->onConsecutiveCalls(
-                        $this->returnValue( 'XXXXX OK XXXXX' ),
-                        $this->returnValue( 'XXXXX BAD XXXXX' )
-                   ) );
+        // LOGIN and SELECT go to the live server, the command under test
+        // reads the scripted responses
+        $imap = new ezcMailImapTransportScriptedWrapper( self::$server, self::$port );
         $imap->authenticate( self::$user, self::$password );
         $imap->selectMailbox( 'inbox' );
-
+        $imap->setResponses( array(
+                        'XXXXX BAD XXXXX'
+                   ) );
         $imap->setConnection( $connection );
 
         try
@@ -580,17 +564,14 @@ class ezcMailTransportImapTest extends ezcTestCase
         $connection->expects( $this->any() )
                    ->method( 'sendData' )
                    ->will( $this->returnValue( false ) );
-        $imap = new ezcMailImapTransportWrapper( self::$server, self::$port );
-        $imap = $this->getMock( 'ezcMailImapTransportWrapper', array( 'getResponse' ), array( self::$server, self::$port ) );
-        $imap->expects( $this->any() )
-             ->method( 'getResponse' )
-             ->will( $this->onConsecutiveCalls(
-                        $this->returnValue( 'XXXXX OK XXXXX' ),
-                        $this->returnValue( 'XXXXX BAD XXXXX' )
-                   ) );
+        // LOGIN and SELECT go to the live server, the command under test
+        // reads the scripted responses
+        $imap = new ezcMailImapTransportScriptedWrapper( self::$server, self::$port );
         $imap->authenticate( self::$user, self::$password );
         $imap->selectMailbox( 'inbox' );
-
+        $imap->setResponses( array(
+                        'XXXXX BAD XXXXX'
+                   ) );
         $imap->setConnection( $connection );
 
         try
@@ -796,22 +777,25 @@ class ezcMailTransportImapTest extends ezcTestCase
         $this->assertNotEquals( 0, count( $mailboxes ) );
     }
 
+    /**
+     * A reference name with a double quote used to produce a malformed LIST
+     * command the server refused. Mailbox names are quoted in all commands
+     * now (see ezcMailImapMailboxName), so the server accepts it.
+     */
     public function testListMailboxesInvalid()
     {
         $imap = new ezcMailImapTransport( self::$server, self::$port );
         $imap->authenticate( self::$user, self::$password );
-        try
-        {
-            $mailboxes = $imap->listMailboxes( '"', '*' );
-            $this->fail( "Expected exception was not thrown" );
-        }
-        catch ( ezcMailTransportException $e )
-        {
-        }
+        $mailboxes = $imap->listMailboxes( '"', '*' );
+        $this->assertIsArray( $mailboxes );
     }
 
     public function testDefaultPort()
     {
+        if ( self::$port !== 143 )
+        {
+            $this->markTestSkipped( 'The live IMAP server does not listen on the default port 143.' );
+        }
         $imap = new ezcMailImapTransport( self::$server );
         $imap->authenticate( self::$user, self::$password );
         $imap->selectMailbox( 'inbox' );
@@ -874,7 +858,7 @@ class ezcMailTransportImapTest extends ezcTestCase
         try
         {
             $message = $imap->fetchByMessageNr( 0 );
-            $this->assertEquals( 'Expected exception was not thrown' );
+            $this->fail( 'Expected exception was not thrown' );
         }
         catch ( ezcMailNoSuchMessageException $e )
         {
@@ -903,7 +887,7 @@ class ezcMailTransportImapTest extends ezcTestCase
         try
         {
             $set = $imap->fetchFromOffset( -1, 10 );
-            $this->assertEquals( 'Expected exception was not thrown' );
+            $this->fail( 'Expected exception was not thrown' );
         }
         catch ( ezcMailOffsetOutOfRangeException $e )
         {
@@ -919,7 +903,7 @@ class ezcMailTransportImapTest extends ezcTestCase
         try
         {
             $set = $imap->fetchFromOffset( 10, 1 );
-            $this->assertEquals( 'Expected exception was not thrown' );
+            $this->fail( 'Expected exception was not thrown' );
         }
         catch ( ezcMailOffsetOutOfRangeException $e )
         {
@@ -935,7 +919,7 @@ class ezcMailTransportImapTest extends ezcTestCase
         try
         {
             $set = $imap->fetchFromOffset( 0, -1 );
-            $this->assertEquals( 'Expected exception was not thrown' );
+            $this->fail( 'Expected exception was not thrown' );
         }
         catch ( ezcMailInvalidLimitException $e )
         {
@@ -2085,6 +2069,10 @@ class ezcMailTransportImapTest extends ezcTestCase
 
     public function testServerSSLDefaultPort()
     {
+        if ( self::$portSSL !== 993 )
+        {
+            $this->markTestSkipped( 'The live IMAP server does not listen on the default port 993 for IMAPS.' );
+        }
         if ( !ezcBaseFeatures::hasExtensionSupport( 'openssl' ) )
         {
             $this->markTestSkipped();
@@ -2112,7 +2100,7 @@ class ezcMailTransportImapTest extends ezcTestCase
         }
         catch ( ezcMailTransportException $e )
         {
-            $this->assertEquals( 'An error occured while sending or receiving mail. Failed to connect to the server: ezctest.ez.no:143.', $e->getMessage() );
+            $this->assertEquals( 'An error occured while sending or receiving mail. Failed to connect to the server: ' . self::$serverSSL . ':' . self::$port . '.', $e->getMessage() );
         }
     }
 
@@ -2354,6 +2342,7 @@ class ezcMailTransportImapTest extends ezcTestCase
      */
     public function testTopGmail()
     {
+        $this->markTestSkipped( 'Needs the upstream project\'s Gmail account and the message it held; cannot be reproduced.' );
         $options = new ezcMailImapTransportOptions();
         $options->ssl = true;
         $imap = new ezcMailImapTransport( 'imap.gmail.com', '993', $options );
@@ -2370,6 +2359,7 @@ class ezcMailTransportImapTest extends ezcTestCase
      */
     public function testTopGmailHeadersOnly()
     {
+        $this->markTestSkipped( 'Needs the upstream project\'s Gmail account and the message it held; cannot be reproduced.' );
         $options = new ezcMailImapTransportOptions();
         $options->ssl = true;
         $imap = new ezcMailImapTransport( 'imap.gmail.com', '993', $options );

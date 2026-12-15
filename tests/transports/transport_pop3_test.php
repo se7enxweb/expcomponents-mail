@@ -25,38 +25,46 @@
  * @subpackage Tests
  */
 
+require_once __DIR__ . '/server/live_server.php';
 include_once( 'wrappers/pop3_wrapper.php' );
 
 /**
  * @package Mail
  * @subpackage Tests
  */
-class ezcMailTransportPop3Test extends ezcTestCase
+class ezcMailTransportPop3Test extends ezcMailLiveServerTestCase
 {
     private static $ids = array();
-    private static $sizes = array();
+    private static $sizes = array( 1539, 64072, 1696, 1725 );
 
-    private static $server = 'mta1.ez.no';
-    private static $serverSSL = 'ezctest.ez.no';
-    private static $port = 110;
-    private static $portSSL = 955;
-    private static $user = 'ezcomponents@mail.ez.no';
-    private static $password = 'ezcomponents';
-    private static $userSSL = 'as';
-    private static $passwordSSL = 'wee123';
+    private static $server;
+    private static $serverSSL;
+    private static $port;
+    private static $portSSL;
+    private static $user;
+    private static $password;
+    private static $userSSL;
+    private static $passwordSSL;
 
-    public static function suite()
+    protected function setUp(): void
     {
-        self::$ids = array( 23, 24, 25, 26 );
-        self::$sizes = array( 1539, 64072, 1696, 1725 );
+        parent::setUp();
+        self::$server = ezcMailLiveServer::host();
+        self::$serverSSL = ezcMailLiveServer::host();
+        self::$port = ezcMailLiveServer::port( 'POP3_PORT', 110 );
+        self::$portSSL = ezcMailLiveServer::port( 'POP3S_PORT', 995 );
+        self::$user = ezcMailLiveServer::get( 'USER', 'ezcomponents@mail.ez.no' );
+        self::$password = ezcMailLiveServer::get( 'PASSWORD', 'ezcomponents' );
+        self::$userSSL = ezcMailLiveServer::get( 'SSL_USER', 'as' );
+        self::$passwordSSL = ezcMailLiveServer::get( 'SSL_PASSWORD', 'wee123' );
 
-        for ( $i = 0; $i < count( self::$ids ); $i++ )
+        // The UIDL of a message is its IMAP UID and the UIDVALIDITY of the
+        // mailbox (0x468e011a), as eight hex digits each.
+        self::$ids = array();
+        foreach ( array( 23, 24, 25, 26 ) as $uid )
         {
-            $messageNr = str_pad( sprintf( "%x", self::$ids[$i] ), 8, '0', STR_PAD_LEFT );
-            self::$ids[$i] = "{$messageNr}468e011a";
+            self::$ids[] = str_pad( sprintf( "%x", $uid ), 8, '0', STR_PAD_LEFT ) . '468e011a';
         }
-
-        return new PHPUnit\Framework\TestSuite( __CLASS__ );
     }
 
     public function testWrapperMockConnectionConstructResponseNotOk()
@@ -294,7 +302,7 @@ class ezcMailTransportPop3Test extends ezcTestCase
     {
         try
         {
-            $pop3 = new ezcMailPop3Transport( self::$server );
+            $pop3 = new ezcMailPop3Transport( self::$server, self::$port );
             $pop3->authenticate( "no_such_user", "ezcomponents" );
             $this->fail( "Didn't get exception when expected" );
         }
@@ -307,7 +315,7 @@ class ezcMailTransportPop3Test extends ezcTestCase
     {
         try
         {
-            $pop3 = new ezcMailPop3Transport( self::$server );
+            $pop3 = new ezcMailPop3Transport( self::$server, self::$port );
             $pop3->authenticate( "ezcomponents", "no_such_password" );
             $this->fail( "Didn't get exception when expected" );
         }
@@ -318,7 +326,7 @@ class ezcMailTransportPop3Test extends ezcTestCase
 
     public function testInvalidCallListMessages()
     {
-        $pop3 = new ezcMailPop3Transport( self::$server );
+        $pop3 = new ezcMailPop3Transport( self::$server, self::$port );
         $pop3->disconnect();
         try
         {
@@ -332,7 +340,7 @@ class ezcMailTransportPop3Test extends ezcTestCase
 
     public function testInvalidCallTop()
     {
-        $pop3 = new ezcMailPop3Transport( self::$server );
+        $pop3 = new ezcMailPop3Transport( self::$server, self::$port );
         $pop3->disconnect();
         try
         {
@@ -346,7 +354,7 @@ class ezcMailTransportPop3Test extends ezcTestCase
 
     public function testInvalidCallStatus()
     {
-        $pop3 = new ezcMailPop3Transport( self::$server );
+        $pop3 = new ezcMailPop3Transport( self::$server, self::$port );
         $pop3->disconnect();
         try
         {
@@ -360,7 +368,7 @@ class ezcMailTransportPop3Test extends ezcTestCase
 
     public function testInvalidCallDelete()
     {
-        $pop3 = new ezcMailPop3Transport( self::$server );
+        $pop3 = new ezcMailPop3Transport( self::$server, self::$port );
         $pop3->disconnect();
         try
         {
@@ -374,7 +382,7 @@ class ezcMailTransportPop3Test extends ezcTestCase
 
     public function testLoginAuthenticated()
     {
-        $pop3 = new ezcMailPop3Transport( self::$server );
+        $pop3 = new ezcMailPop3Transport( self::$server, self::$port );
         $pop3->authenticate( self::$user, self::$password );
         try
         {
@@ -388,7 +396,7 @@ class ezcMailTransportPop3Test extends ezcTestCase
 
     public function testInvalidCallListUniqueMessages()
     {
-        $pop3 = new ezcMailPop3Transport( self::$server );
+        $pop3 = new ezcMailPop3Transport( self::$server, self::$port );
         $pop3->disconnect();
         try
         {
@@ -402,7 +410,7 @@ class ezcMailTransportPop3Test extends ezcTestCase
 
     public function testFetchMail()
     {
-        $pop3 = new ezcMailPop3Transport( self::$server );
+        $pop3 = new ezcMailPop3Transport( self::$server, self::$port );
         $pop3->authenticate( self::$user, self::$password );
         $set = $pop3->fetchAll();
         $parser = new ezcMailParser();
@@ -412,7 +420,7 @@ class ezcMailTransportPop3Test extends ezcTestCase
 
     public function testListMessages()
     {
-        $pop3 = new ezcMailPop3Transport( self::$server );
+        $pop3 = new ezcMailPop3Transport( self::$server, self::$port );
         $pop3->authenticate( self::$user, self::$password );
         $list = $pop3->listMessages();
         $this->assertEquals( array( 1 => self::$sizes[0], 2 => self::$sizes[1], 3 => self::$sizes[2], 4 => self::$sizes[3] ), $list );
@@ -420,12 +428,12 @@ class ezcMailTransportPop3Test extends ezcTestCase
 
     public function testFetchByMessageNr1()
     {
-        $pop3 = new ezcMailPop3Transport( self::$server );
+        $pop3 = new ezcMailPop3Transport( self::$server, self::$port );
         $pop3->authenticate( self::$user, self::$password );
         try
         {
             $message = $pop3->fetchByMessageNr( -1 );
-            $this->assertEquals( 'Expected exception was not thrown' );
+            $this->fail( 'Expected exception was not thrown' );
         }
         catch ( ezcMailNoSuchMessageException $e )
         {
@@ -435,12 +443,12 @@ class ezcMailTransportPop3Test extends ezcTestCase
 
     public function testFetchByMessageNr2()
     {
-        $pop3 = new ezcMailPop3Transport( self::$server );
+        $pop3 = new ezcMailPop3Transport( self::$server, self::$port );
         $pop3->authenticate( self::$user, self::$password );
         try
         {
             $message = $pop3->fetchByMessageNr( 0 );
-            $this->assertEquals( 'Expected exception was not thrown' );
+            $this->fail( 'Expected exception was not thrown' );
         }
         catch ( ezcMailNoSuchMessageException $e )
         {
@@ -450,7 +458,7 @@ class ezcMailTransportPop3Test extends ezcTestCase
 
     public function testFetchByMessageNr3()
     {
-        $pop3 = new ezcMailPop3Transport( self::$server );
+        $pop3 = new ezcMailPop3Transport( self::$server, self::$port );
         $pop3->authenticate( self::$user, self::$password );
         $message = $pop3->fetchByMessageNr( 1 );
         $parser = new ezcMailParser();
@@ -462,12 +470,12 @@ class ezcMailTransportPop3Test extends ezcTestCase
 
     public function testfetchFromOffset1()
     {
-        $pop3 = new ezcMailPop3Transport( self::$server );
+        $pop3 = new ezcMailPop3Transport( self::$server, self::$port );
         $pop3->authenticate( self::$user, self::$password );
         try
         {
             $set = $pop3->fetchFromOffset( -1, 10 );
-            $this->assertEquals( 'Expected exception was not thrown' );
+            $this->fail( 'Expected exception was not thrown' );
         }
         catch ( ezcMailOffsetOutOfRangeException $e )
         {
@@ -477,12 +485,12 @@ class ezcMailTransportPop3Test extends ezcTestCase
 
     public function testfetchFromOffset2()
     {
-        $pop3 = new ezcMailPop3Transport( self::$server );
+        $pop3 = new ezcMailPop3Transport( self::$server, self::$port );
         $pop3->authenticate( self::$user, self::$password );
         try
         {
             $set = $pop3->fetchFromOffset( 10, 1 );
-            $this->assertEquals( 'Expected exception was not thrown' );
+            $this->fail( 'Expected exception was not thrown' );
         }
         catch ( ezcMailOffsetOutOfRangeException $e )
         {
@@ -492,12 +500,12 @@ class ezcMailTransportPop3Test extends ezcTestCase
 
     public function testfetchFromOffset3()
     {
-        $pop3 = new ezcMailPop3Transport( self::$server );
+        $pop3 = new ezcMailPop3Transport( self::$server, self::$port );
         $pop3->authenticate( self::$user, self::$password );
         try
         {
             $set = $pop3->fetchFromOffset( 0, -1 );
-            $this->assertEquals( 'Expected exception was not thrown' );
+            $this->fail( 'Expected exception was not thrown' );
         }
         catch ( ezcMailInvalidLimitException $e )
         {
@@ -507,7 +515,7 @@ class ezcMailTransportPop3Test extends ezcTestCase
 
     public function testfetchFromOffset4()
     {
-        $pop3 = new ezcMailPop3Transport( self::$server );
+        $pop3 = new ezcMailPop3Transport( self::$server, self::$port );
         $pop3->authenticate( self::$user, self::$password );
         $set = $pop3->fetchFromOffset( 1, 4 );
         $parser = new ezcMailParser();
@@ -518,7 +526,7 @@ class ezcMailTransportPop3Test extends ezcTestCase
 
     public function testfetchFromOffset5()
     {
-        $pop3 = new ezcMailPop3Transport( self::$server );
+        $pop3 = new ezcMailPop3Transport( self::$server, self::$port );
         $pop3->authenticate( self::$user, self::$password );
         $set = $pop3->fetchFromOffset( 1, 0 );
         $parser = new ezcMailParser();
@@ -529,7 +537,7 @@ class ezcMailTransportPop3Test extends ezcTestCase
 
     public function testStatus()
     {
-        $pop3 = new ezcMailPop3Transport( self::$server );
+        $pop3 = new ezcMailPop3Transport( self::$server, self::$port );
         $pop3->authenticate( self::$user, self::$password );
         $pop3->status( $num, $size );
         $this->assertEquals( 4, $num );
@@ -538,7 +546,7 @@ class ezcMailTransportPop3Test extends ezcTestCase
 
     public function testTop()
     {
-        $pop3 = new ezcMailPop3Transport( self::$server );
+        $pop3 = new ezcMailPop3Transport( self::$server, self::$port );
         $pop3->authenticate( self::$user, self::$password );
         $list = $pop3->top( 1, 1 );
         // we do a simple test here.. Any non-single line reply here is 99.9% certainly a good reply
@@ -547,7 +555,7 @@ class ezcMailTransportPop3Test extends ezcTestCase
 
     public function testInvalidTop()
     {
-        $pop3 = new ezcMailPop3Transport( self::$server );
+        $pop3 = new ezcMailPop3Transport( self::$server, self::$port );
         $pop3->authenticate( self::$user, self::$password );
         try
         {
@@ -561,7 +569,7 @@ class ezcMailTransportPop3Test extends ezcTestCase
 
     public function testDelete()
     {
-        $pop3 = new ezcMailPop3Transport( self::$server );
+        $pop3 = new ezcMailPop3Transport( self::$server, self::$port );
         $pop3->authenticate( self::$user, self::$password );
         try
         {
@@ -575,14 +583,14 @@ class ezcMailTransportPop3Test extends ezcTestCase
 
     public function testListUniqueIdentifiersSingle()
     {
-        $pop3 = new ezcMailPop3Transport( self::$server );
+        $pop3 = new ezcMailPop3Transport( self::$server, self::$port );
         $pop3->authenticate( self::$user, self::$password );
         $this->assertEquals( array( 1 => self::$ids[0] ), $pop3->listUniqueIdentifiers( 1 ) );
     }
 
     public function testListUniqueIdentifiersMultiple()
     {
-        $pop3 = new ezcMailPop3Transport( self::$server );
+        $pop3 = new ezcMailPop3Transport( self::$server, self::$port );
         $pop3->authenticate( self::$user, self::$password );
         $this->assertEquals(
             array(
@@ -599,7 +607,7 @@ class ezcMailTransportPop3Test extends ezcTestCase
     {
         try
         {
-            $pop3 = new ezcMailPop3Transport( self::$server );
+            $pop3 = new ezcMailPop3Transport( self::$server, self::$port );
             $pop3->authenticate( self::$user, self::$password, ezcMailPop3Transport::AUTH_APOP );
             $this->fail( "Did not get excepted exception" );
         }
@@ -610,7 +618,7 @@ class ezcMailTransportPop3Test extends ezcTestCase
 
     public function testDisconnect()
     {
-        $pop3 = new ezcMailPop3Transport( self::$server );
+        $pop3 = new ezcMailPop3Transport( self::$server, self::$port );
         $pop3->authenticate( self::$user, self::$password );
         $pop3->disconnect();
         $pop3->disconnect();
@@ -618,7 +626,7 @@ class ezcMailTransportPop3Test extends ezcTestCase
 
     public function testGetMessageNumbersFromSet()
     {
-        $pop3 = new ezcMailPop3Transport( self::$server );
+        $pop3 = new ezcMailPop3Transport( self::$server, self::$port );
         $pop3->authenticate( self::$user, self::$password );
         $set = $pop3->fetchAll();
         $messageNumbers = $set->getMessageNumbers();
@@ -627,14 +635,14 @@ class ezcMailTransportPop3Test extends ezcTestCase
 
     public function testNoop()
     {
-        $pop3 = new ezcMailPop3Transport( self::$server );
+        $pop3 = new ezcMailPop3Transport( self::$server, self::$port );
         $pop3->authenticate( self::$user, self::$password );
         $pop3->noop();
     }
 
     public function testNoopNotConnected()
     {
-        $pop3 = new ezcMailPop3Transport( self::$server );
+        $pop3 = new ezcMailPop3Transport( self::$server, self::$port );
         $pop3->disconnect();
         try
         {
@@ -648,7 +656,7 @@ class ezcMailTransportPop3Test extends ezcTestCase
 
     public function testMessageSize()
     {
-        $pop3 = new ezcMailPop3Transport( self::$server );
+        $pop3 = new ezcMailPop3Transport( self::$server, self::$port );
         $pop3->authenticate( self::$user, self::$password );
         $set = $pop3->fetchAll();
         $parser = new ezcMailParser();
@@ -664,7 +672,7 @@ class ezcMailTransportPop3Test extends ezcTestCase
 
     public function testTransportProperties()
     {
-        $pop3 = new ezcMailPop3Transport( self::$server );
+        $pop3 = new ezcMailPop3Transport( self::$server, self::$port );
         $this->assertEquals( true, isset( $pop3->options ) );
         $this->assertEquals( false, isset( $pop3->no_such_property ) );
 
@@ -724,7 +732,7 @@ class ezcMailTransportPop3Test extends ezcTestCase
         {
             $this->markTestSkipped();
         }
-        $pop3 = new ezcMailPop3Transport( self::$serverSSL, null, array( 'ssl' => true ) );
+        $pop3 = new ezcMailPop3Transport( self::$serverSSL, self::$portSSL, array( 'ssl' => true ) );
         $pop3->authenticate( self::$userSSL, self::$passwordSSL );
         $set = $pop3->fetchAll();
         $parser = new ezcMailParser();
@@ -746,7 +754,7 @@ class ezcMailTransportPop3Test extends ezcTestCase
         }
         catch ( ezcMailTransportException $e )
         {
-            $this->assertEquals( 'An error occured while sending or receiving mail. Failed to connect to the server: ezctest.ez.no:110.', $e->getMessage() );
+            $this->assertEquals( 'An error occured while sending or receiving mail. Failed to connect to the server: ' . self::$serverSSL . ':' . self::$port . '.', $e->getMessage() );
         }
     }
 

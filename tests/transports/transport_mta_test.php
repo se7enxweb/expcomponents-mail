@@ -34,11 +34,17 @@ class ezcMailTransportMtaTest extends ezcTestCase
     private $transport;
     private $mail;
 
-    protected function setUp()
+    protected function setUp(): void
     {
         if ( !function_exists( 'mail' ) )
         {
             $this->markTestSkipped( 'mail() function not available.' );
+        }
+        // These tests hand real messages to the local sendmail; they run only
+        // when sendmail_path leads to a sink (MAIL_TEST_MTA=1, as in CI).
+        if ( getenv( 'MAIL_TEST_MTA' ) !== '1' )
+        {
+            $this->markTestSkipped( 'Set MAIL_TEST_MTA=1 when mail() delivers to a test sink (see tests/transports/server/README.md).' );
         }
 
         $this->transport = new ezcMailMtaTransport();

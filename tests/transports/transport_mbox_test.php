@@ -125,7 +125,7 @@ class ezcMailTransportMboxTest extends ezcTestCase
         try
         {
             $set = $mbox->fetchByMessageNr( -1 );
-            $this->assertEquals( 'Expected exception was not thrown' );
+            $this->fail( 'Expected exception was not thrown' );
         }
         catch ( ezcMailNoSuchMessageException $e )
         {
@@ -135,7 +135,7 @@ class ezcMailTransportMboxTest extends ezcTestCase
         try
         {
             $set = $mbox->fetchByMessageNr( 3 );
-            $this->assertEquals( 'Expected exception was not thrown' );
+            $this->fail( 'Expected exception was not thrown' );
         }
         catch ( ezcMailNoSuchMessageException $e )
         {
@@ -149,7 +149,7 @@ class ezcMailTransportMboxTest extends ezcTestCase
         try
         {
             $mbox = new ezcMailMboxTransport( $dirname . "/data/not-here-at-all" );
-            $this->assertEquals( 'Expected exception was not thrown' );
+            $this->fail( 'Expected exception was not thrown' );
         }
         catch ( ezcBaseFileNotFoundException $e )
         {
@@ -163,7 +163,7 @@ class ezcMailTransportMboxTest extends ezcTestCase
         try
         {
             $set = $mbox->fetchFromOffset( -1, 10 );
-            $this->assertEquals( 'Expected exception was not thrown' );
+            $this->fail( 'Expected exception was not thrown' );
         }
         catch ( ezcMailOffsetOutOfRangeException $e )
         {
@@ -177,7 +177,7 @@ class ezcMailTransportMboxTest extends ezcTestCase
         try
         {
             $set = $mbox->fetchFromOffset( 10, 1 );
-            $this->assertEquals( 'Expected exception was not thrown' );
+            $this->fail( 'Expected exception was not thrown' );
         }
         catch ( ezcMailOffsetOutOfRangeException $e )
         {
@@ -191,7 +191,7 @@ class ezcMailTransportMboxTest extends ezcTestCase
         try
         {
             $set = $mbox->fetchFromOffset( 0, -1 );
-            $this->assertEquals( 'Expected exception was not thrown' );
+            $this->fail( 'Expected exception was not thrown' );
         }
         catch ( ezcMailInvalidLimitException $e )
         {

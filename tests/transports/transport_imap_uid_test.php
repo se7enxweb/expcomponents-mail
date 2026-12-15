@@ -25,36 +25,46 @@
  * @subpackage Tests
  */
 
+require_once __DIR__ . '/server/live_server.php';
 include_once( 'wrappers/imap_wrapper.php' );
 
 /**
  * @package Mail
  * @subpackage Tests
  */
-class ezcMailTransportImapUidTest extends ezcTestCase
+class ezcMailTransportImapUidTest extends ezcMailLiveServerTestCase
 {
-    private static $ids = array();
-    private static $sizes = array();
+    private static $ids = array( 23, 24, 25, 26 );
+    private static $sizes = array( 1539, 64072, 1696, 1725 );
 
-    private static $server = 'mta1.ez.no';
-    private static $serverSSL = 'ezctest.ez.no';
-    private static $port = 143;
-    private static $portSSL = 993;
-    private static $user = 'ezcomponents@mail.ez.no';
-    private static $password = 'ezcomponents';
-    private static $userSSL = 'as';
-    private static $passwordSSL = 'wee123';
+    private static $server;
+    private static $serverSSL;
+    private static $port;
+    private static $portSSL;
+    private static $user;
+    private static $password;
+    private static $userSSL;
+    private static $passwordSSL;
 
-    public static function suite()
+    protected function setUp(): void
     {
-        self::$ids = array( 23, 24, 25, 26 );
-        self::$sizes = array( 1539, 64072, 1696, 1725 );
-
-        return new PHPUnit\Framework\TestSuite( __CLASS__ );
+        parent::setUp();
+        self::$server = ezcMailLiveServer::host();
+        self::$serverSSL = ezcMailLiveServer::host();
+        self::$port = ezcMailLiveServer::port( 'IMAP_PORT', 143 );
+        self::$portSSL = ezcMailLiveServer::port( 'IMAPS_PORT', 993 );
+        self::$user = ezcMailLiveServer::get( 'USER', 'ezcomponents@mail.ez.no' );
+        self::$password = ezcMailLiveServer::get( 'PASSWORD', 'ezcomponents' );
+        self::$userSSL = ezcMailLiveServer::get( 'SSL_USER', 'as' );
+        self::$passwordSSL = ezcMailLiveServer::get( 'SSL_PASSWORD', 'wee123' );
     }
 
-    public function tearDown()
+    protected function tearDown(): void
     {
+        if ( !ezcMailLiveServer::isConfigured() )
+        {
+            return;
+        }
         $imap = new ezcMailImapTransport( self::$server, self::$port );
         $imap->authenticate( self::$user, self::$password );
         try
@@ -196,7 +206,9 @@ class ezcMailTransportImapUidTest extends ezcTestCase
         }
         catch ( ezcMailTransportException $e )
         {
-            $this->assertEquals( "An error occured while sending or receiving mail. The IMAP server could not fetch the message '1': A0003 OK Fetch completed..", $e->getMessage() );
+            // the text after "OK" is the server's own ("Fetch completed",
+            // with Dovecot followed by the time it took)
+            $this->assertStringStartsWith( "An error occured while sending or receiving mail. The IMAP server could not fetch the message '1': A0003 OK Fetch completed", $e->getMessage() );
         }
     }
 
@@ -566,7 +578,7 @@ class ezcMailTransportImapUidTest extends ezcTestCase
 
     public function testUidCountByFlag()
     {
-        $imap = new ezcMailImapTransport( self::$server );
+        $imap = new ezcMailImapTransport( self::$server, self::$port );
         $imap->authenticate( self::$user, self::$password );
         $imap->selectMailbox( "inbox" );
         $this->assertEquals( 4, $imap->countByFlag( "seen" ) );

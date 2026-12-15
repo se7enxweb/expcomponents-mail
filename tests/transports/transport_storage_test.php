@@ -25,25 +25,49 @@
  * @subpackage Tests
  */
 
+require_once __DIR__ . '/server/live_server.php';
+
 /**
  * @package Mail
  * @subpackage Tests
  */
 class ezcMailTransportStorageTest extends ezcTestCase
 {
-    private static $sizes = array();
+    private static $sizes = array( 1539, 64072, 1696, 1725 );
 
-    public static function suite()
+    private $tempDir;
+
+    /**
+     * Returns an IMAP transport logged in to the live server, or skips the
+     * test when none is configured.
+     *
+     * @return ezcMailImapTransport
+     */
+    private function imap()
     {
-        self::$sizes = array( 1539, 64072, 1696, 1725 );
+        ezcMailLiveServer::requireServer( $this );
+        $transport = new ezcMailImapTransport( ezcMailLiveServer::host(), ezcMailLiveServer::port( 'IMAP_PORT', 143 ) );
+        $transport->authenticate( ezcMailLiveServer::get( 'USER', 'ezcomponents@mail.ez.no' ), ezcMailLiveServer::get( 'PASSWORD', 'ezcomponents' ) );
+        return $transport;
+    }
 
-        return new PHPUnit\Framework\TestSuite( __CLASS__ );
+    /**
+     * Returns a POP3 transport logged in to the live server, or skips the
+     * test when none is configured.
+     *
+     * @return ezcMailPop3Transport
+     */
+    private function pop3()
+    {
+        ezcMailLiveServer::requireServer( $this );
+        $transport = new ezcMailPop3Transport( ezcMailLiveServer::host(), ezcMailLiveServer::port( 'POP3_PORT', 110 ) );
+        $transport->authenticate( ezcMailLiveServer::get( 'USER', 'ezcomponents@mail.ez.no' ), ezcMailLiveServer::get( 'PASSWORD', 'ezcomponents' ) );
+        return $transport;
     }
 
     public function testImapMessageSource()
     {
-        $transport = new ezcMailImapTransport( "mta1.ez.no" );
-        $transport->authenticate( "ezcomponents@mail.ez.no", "ezcomponents" );
+        $transport = $this->imap();
         $transport->selectMailbox( "Inbox" );
         $parser = new ezcMailParser();
 
@@ -57,8 +81,7 @@ class ezcMailTransportStorageTest extends ezcTestCase
 
     public function testImapMessageSourceFetchAll()
     {
-        $transport = new ezcMailImapTransport( "mta1.ez.no" );
-        $transport->authenticate( "ezcomponents@mail.ez.no", "ezcomponents" );
+        $transport = $this->imap();
         $transport->selectMailbox( "Inbox" );
         $parser = new ezcMailParser();
 
@@ -72,8 +95,7 @@ class ezcMailTransportStorageTest extends ezcTestCase
 
     public function testImapMessageSourceEmptySet()
     {
-        $transport = new ezcMailImapTransport( "mta1.ez.no" );
-        $transport->authenticate( "ezcomponents@mail.ez.no", "ezcomponents" );
+        $transport = $this->imap();
         $transport->createMailbox( "Guybrush" );
         $transport->selectMailbox( "Guybrush" );
         $parser = new ezcMailParser();
@@ -87,8 +109,7 @@ class ezcMailTransportStorageTest extends ezcTestCase
 
     public function testPop3MessageSource()
     {
-        $transport = new ezcMailPop3Transport( "mta1.ez.no" );
-        $transport->authenticate( "ezcomponents@mail.ez.no", "ezcomponents" );
+        $transport = $this->pop3();
         $parser = new ezcMailParser();
 
         $set = new ezcMailStorageSet( $transport->fetchByMessageNr( 1 ), $this->tempDir );
@@ -101,8 +122,7 @@ class ezcMailTransportStorageTest extends ezcTestCase
 
     public function testPop3MessageSourceFetchAll()
     {
-        $transport = new ezcMailPop3Transport( "mta1.ez.no" );
-        $transport->authenticate( "ezcomponents@mail.ez.no", "ezcomponents" );
+        $transport = $this->pop3();
         $parser = new ezcMailParser();
 
         $set = new ezcMailStorageSet( $transport->fetchAll(), $this->tempDir );
@@ -219,36 +239,48 @@ class ezcMailTransportStorageTest extends ezcTestCase
      */
     public function testGetSourceFileNames()
     {
-        $transport = new ezcMailImapTransport( "mta1.ez.no" );
-        $transport->authenticate( "ezcomponents@mail.ez.no", "ezcomponents" );
+        $transport = $this->imap();
         $transport->selectMailbox( "Inbox" );
         $parser = new ezcMailParser();
 
+        $before = time();
         $set = new ezcMailStorageSet( $transport->fetchAll(), $this->tempDir );
         $mail = $parser->parseMail( $set );
         $files = $set->getSourceFiles();
-        $expected = array( getmypid() . '-' . time() . '-' . 1,
-                           getmypid() . '-' . time() . '-' . 2,
-                           getmypid() . '-' . time() . '-' . 3,
-                           getmypid() . '-' . time() . '-' . 4, );
+        $this->assertSourceFileNames( $files, $before, time() );
+    }
 
+    /**
+     * Asserts that the source files are named <pid>-<time>-<n>, n counting
+     * from 1, with a time between $before and $after (the fetch can cross a
+     * second boundary).
+     */
+    private function assertSourceFileNames( array $files, $before, $after )
+    {
+        $this->assertCount( 4, $files );
         for ( $i = 0; $i < count( $files ); $i++ )
         {
-            $this->assertEquals( $expected[$i], basename( $files[$i] ) );
+            $this->assertMatchesRegularExpression( '/^' . getmypid() . '-(\d+)-' . ( $i + 1 ) . '$/', basename( $files[$i] ) );
+            $parts = explode( '-', basename( $files[$i] ) );
+            $this->assertGreaterThanOrEqual( $before, (int) $parts[1] );
+            $this->assertLessThanOrEqual( $after, (int) $parts[1] );
         }
     }
 
-    public function setUp()
+    protected function setUp(): void
     {
         $this->tempDir = $this->createTempDir( 'ezcMailTransportStorageTest' );
     }
 
-    public function tearDown()
+    protected function tearDown(): void
     {
         $this->removeTempDir();
 
-        $transport = new ezcMailImapTransport( "mta1.ez.no" );
-        $transport->authenticate( "ezcomponents@mail.ez.no", "ezcomponents" );
+        if ( !ezcMailLiveServer::isConfigured() )
+        {
+            return;
+        }
+        $transport = $this->imap();
         try
         {
             $transport->deleteMailbox( "Guybrush" );

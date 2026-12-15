@@ -25,35 +25,60 @@
  * @subpackage Tests
  */
 
+require_once __DIR__ . '/server/live_server.php';
 include_once( 'wrappers/smtp_wrapper.php' );
 
 /**
  * @package Mail
  * @subpackage Tests
  */
-class ezcMailTransportSmtpTest extends ezcTestCase
+class ezcMailTransportSmtpTest extends ezcMailLiveServerTestCase
 {
-    // This server is not accessible for the outside world
-    const HOST_NO_AUTH = '10.0.2.35';
-    const PORT_NO_AUTH = 2525;
-    const USER_NO_AUTH = 'user';
-    const PASS_NO_AUTH = 'password';
+    // SMTP submission with authentication (Dovecot in CI)
+    private static $HOST_PLAIN;
+    private static $PORT_PLAIN;
+    private static $USER_PLAIN;
+    private static $PASS_PLAIN;
 
-    // This server is not accessible for the outside world
-    const HOST_SSL = 'ezctest.ez.no';
-    const PORT_SSL = 465;
-    const USER_SSL = '';
-    const PASS_SSL = '';
+    // The same server, with the account used for CRAM-MD5 and DIGEST-MD5
+    private static $HOST_CRYPT;
+    private static $PORT_CRYPT;
+    private static $USER_CRYPT;
+    private static $PASS_CRYPT;
 
-    const HOST_PLAIN = 'mta1.ez.no';
-    const PORT_PLAIN = 25;
-    const USER_PLAIN = 'ezcomponents@mail.ez.no';
-    const PASS_PLAIN = 'ezcomponents';
+    // SMTP over implicit TLS without authentication (Mailpit in CI)
+    private static $HOST_SSL;
+    private static $PORT_SSL;
+    private static $USER_SSL = '';
+    private static $PASS_SSL = '';
 
-    const HOST_CRYPT = 'smtp.ez.no';
-    const PORT_CRYPT = 25;
-    const USER_CRYPT = 'ezcomponents';
-    const PASS_CRYPT = 'ezcomponents';
+    // SMTP with optional STARTTLS without authentication (Mailpit in CI)
+    private static $HOST_STARTTLS;
+    private static $PORT_STARTTLS;
+
+    // A port where no server listens
+    private static $PORT_NO_SMTP;
+
+    protected static function setUpServers()
+    {
+        self::$HOST_PLAIN = ezcMailLiveServer::host();
+        self::$PORT_PLAIN = ezcMailLiveServer::port( 'SMTP_PORT', 587 );
+        self::$USER_PLAIN = ezcMailLiveServer::get( 'USER', 'ezcomponents@mail.ez.no' );
+        self::$PASS_PLAIN = ezcMailLiveServer::get( 'PASSWORD', 'ezcomponents' );
+        self::$HOST_CRYPT = ezcMailLiveServer::host();
+        self::$PORT_CRYPT = ezcMailLiveServer::port( 'SMTP_PORT', 587 );
+        self::$USER_CRYPT = ezcMailLiveServer::get( 'SMTP_CRYPT_USER', 'ezcomponents' );
+        self::$PASS_CRYPT = ezcMailLiveServer::get( 'SMTP_CRYPT_PASSWORD', 'ezcomponents' );
+        self::$HOST_SSL = ezcMailLiveServer::host();
+        self::$PORT_SSL = ezcMailLiveServer::port( 'SMTPS_PORT', 465 );
+        self::$HOST_STARTTLS = ezcMailLiveServer::host();
+        self::$PORT_STARTTLS = ezcMailLiveServer::port( 'SMTP_STARTTLS_PORT', 25 );
+        // a port that was free a moment ago: nothing answers there
+        $socket = stream_socket_server( 'tcp://127.0.0.1:0' );
+        $name = stream_socket_get_name( $socket, false );
+        fclose( $socket );
+        self::$PORT_NO_SMTP = (int) substr( $name, strrpos( $name, ':' ) + 1 );
+    }
 
     private $transport;
     private $mail;
@@ -63,16 +88,23 @@ class ezcMailTransportSmtpTest extends ezcTestCase
         return new PHPUnit\Framework\TestSuite( __CLASS__ );
     }
 
+    /**
+     * Fails the test when the configured SMTP server $server:$port does not
+     * accept connections (it used to skip: the servers were reachable only
+     * from one office network).
+     */
     protected function skipIfNotInNetwork( $server, $port )
     {
         if ( @fsockopen( $server, $port, $errno, $errstr, 1 ) === false )
         {
-            $this->markTestSkipped( "No connection to SMTP server " . $server . ":" . $port . "." );
+            $this->fail( "No connection to SMTP server " . $server . ":" . $port . "." );
         }
     }
 
-    protected function setUp()
+    protected function setUp(): void
     {
+        parent::setUp();
+        self::setUpServers();
         $this->mail = new ezcMail();
         $this->mail->from = new ezcMailAddress( 'nospam@ez.no', 'Unit testing' );
         $this->mail->addTo( new ezcMailAddress( 'nospam@ez.no', 'Foster' ) );
@@ -82,7 +114,7 @@ class ezcMailTransportSmtpTest extends ezcTestCase
 
     public function testWrapperMockAuthLoginFail250()
     {
-        $smtp = $this->getMock( 'ezcMailSmtpTransportWrapper', array( 'getReplyCode', 'sendData' ), array( self::HOST_PLAIN, self::USER_PLAIN, self::PASS_PLAIN, self::PORT_PLAIN ) );
+        $smtp = $this->getMock( 'ezcMailSmtpTransportWrapper', array( 'getReplyCode', 'sendData' ), array( self::$HOST_PLAIN, self::$USER_PLAIN, self::$PASS_PLAIN, self::$PORT_PLAIN ) );
 
         $smtp->expects( $this->any() )
              ->method( 'getReplyCode' )
@@ -108,7 +140,7 @@ class ezcMailTransportSmtpTest extends ezcTestCase
 
     public function testWrapperMockAuthLoginFailAuthNotSupported()
     {
-        $smtp = $this->getMock( 'ezcMailSmtpTransportWrapper', array( 'getReplyCode', 'sendData' ), array( self::HOST_PLAIN, self::USER_PLAIN, self::PASS_PLAIN, self::PORT_PLAIN ) );
+        $smtp = $this->getMock( 'ezcMailSmtpTransportWrapper', array( 'getReplyCode', 'sendData' ), array( self::$HOST_PLAIN, self::$USER_PLAIN, self::$PASS_PLAIN, self::$PORT_PLAIN ) );
 
         $smtp->expects( $this->any() )
              ->method( 'getReplyCode' )
@@ -134,7 +166,7 @@ class ezcMailTransportSmtpTest extends ezcTestCase
 
     public function testWrapperMockAuthLoginFailAuthMethodNotSupported()
     {
-        $smtp = $this->getMock( 'ezcMailSmtpTransportWrapper', array( 'sortAuthMethods' ), array( self::HOST_PLAIN, self::USER_PLAIN, self::PASS_PLAIN, self::PORT_PLAIN ) );
+        $smtp = $this->getMock( 'ezcMailSmtpTransportWrapper', array( 'sortAuthMethods' ), array( self::$HOST_PLAIN, self::$USER_PLAIN, self::$PASS_PLAIN, self::$PORT_PLAIN ) );
 
         $smtp->expects( $this->any() )
              ->method( 'sortAuthMethods' )
@@ -154,7 +186,7 @@ class ezcMailTransportSmtpTest extends ezcTestCase
 
     public function testWrapperMockAuthLoginFailAllMethods()
     {
-        $smtp = $this->getMock( 'ezcMailSmtpTransportWrapper', array( 'auth' ), array( self::HOST_PLAIN, self::USER_PLAIN, self::PASS_PLAIN, self::PORT_PLAIN ) );
+        $smtp = $this->getMock( 'ezcMailSmtpTransportWrapper', array( 'auth' ), array( self::$HOST_PLAIN, self::$USER_PLAIN, self::$PASS_PLAIN, self::$PORT_PLAIN ) );
 
         $smtp->expects( $this->any() )
              ->method( 'auth' )
@@ -169,7 +201,10 @@ class ezcMailTransportSmtpTest extends ezcTestCase
         }
         catch ( ezcMailTransportSmtpException $e )
         {
-            $this->assertEquals( "SMTP server did not respond correctly to any of the authentication methods LOGIN, PLAIN.", $e->getMessage() );
+            // the methods are the ones the live server announces, strongest
+            // first; LOGIN and PLAIN are the last two of every server here
+            $this->assertStringStartsWith( "SMTP server did not respond correctly to any of the authentication methods ", $e->getMessage() );
+            $this->assertStringEndsWith( "LOGIN, PLAIN.", $e->getMessage() );
         }
         $smtp->setStatus( ezcMailSmtpTransport::STATUS_NOT_CONNECTED );
     }
@@ -181,13 +216,20 @@ class ezcMailTransportSmtpTest extends ezcTestCase
      */
     public function testWrapperMockAuthLoginFailSortMethods()
     {
-        $smtp = $this->getMock( 'ezcMailSmtpTransportWrapper', array( 'auth', 'getData' ), array( self::HOST_PLAIN, self::USER_PLAIN, self::PASS_PLAIN, self::PORT_PLAIN ) );
+        $smtp = $this->getMock( 'ezcMailSmtpTransportWrapper', array( 'auth', 'getData' ), array( self::$HOST_PLAIN, self::$USER_PLAIN, self::$PASS_PLAIN, self::$PORT_PLAIN ) );
 
         // mock that the SMTP server will return the supported authentication methods
         // in this order: PLAIN LOGIN DIGEST-MD5 NTLM CRAM-MD5
+        // (the greeting first, then the EHLO reply, one extension per line)
+        $calls = 0;
         $smtp->expects( $this->any() )
              ->method( 'getData' )
-             ->will( $this->returnValue( '250-AUTH PLAIN LOGIN DIGEST-MD5 NTLM CRAM-MD5' ) );
+             ->will( $this->returnCallback( function () use ( &$calls )
+                     {
+                         return $calls++ === 0
+                             ? "220 smtp.ez.no ESMTP\r\n"
+                             : "250-smtp.ez.no\r\n250 AUTH PLAIN LOGIN DIGEST-MD5 NTLM CRAM-MD5\r\n";
+                     } ) );
 
         $smtp->expects( $this->any() )
              ->method( 'auth' )
@@ -205,14 +247,16 @@ class ezcMailTransportSmtpTest extends ezcTestCase
             // was done properly in decreasing order of strength.
             // initially supported (from mock): PLAIN LOGIN DIGEST-MD5 NTLM CRAM-MD5
             // SMTP transport sorted: DIGEST-MD5, CRAM-MD5, NTLM, LOGIN, PLAIN
-            $this->assertEquals( "SMTP server did not respond correctly to any of the authentication methods DIGEST-MD5, CRAM-MD5, NTLM, LOGIN, PLAIN.", $e->getMessage() );
+            // (NTLM only where the mcrypt extension it needs is loaded)
+            $methods = ezcBaseFeatures::hasExtensionSupport( 'mcrypt' ) ? "DIGEST-MD5, CRAM-MD5, NTLM, LOGIN, PLAIN" : "DIGEST-MD5, CRAM-MD5, LOGIN, PLAIN";
+            $this->assertEquals( "SMTP server did not respond correctly to any of the authentication methods {$methods}.", $e->getMessage() );
         }
         $smtp->setStatus( ezcMailSmtpTransport::STATUS_NOT_CONNECTED );
     }
 
     public function testWrapperMockCmdMailFail()
     {
-        $smtp = $this->getMock( 'ezcMailSmtpTransportWrapper', array( 'getReplyCode', 'sendData' ), array( self::HOST_PLAIN, self::USER_PLAIN, self::PASS_PLAIN, self::PORT_PLAIN ) );
+        $smtp = $this->getMock( 'ezcMailSmtpTransportWrapper', array( 'getReplyCode', 'sendData' ), array( self::$HOST_PLAIN, self::$USER_PLAIN, self::$PASS_PLAIN, self::$PORT_PLAIN ) );
 
         $smtp->expects( $this->any() )
              ->method( 'getReplyCode' )
@@ -240,7 +284,7 @@ class ezcMailTransportSmtpTest extends ezcTestCase
 
     public function testWrapperMockCmdRpctFail()
     {
-        $smtp = $this->getMock( 'ezcMailSmtpTransportWrapper', array( 'getReplyCode', 'sendData' ), array( self::HOST_PLAIN, self::USER_PLAIN, self::PASS_PLAIN, self::PORT_PLAIN ) );
+        $smtp = $this->getMock( 'ezcMailSmtpTransportWrapper', array( 'getReplyCode', 'sendData' ), array( self::$HOST_PLAIN, self::$USER_PLAIN, self::$PASS_PLAIN, self::$PORT_PLAIN ) );
 
         $smtp->expects( $this->any() )
              ->method( 'getReplyCode' )
@@ -268,7 +312,7 @@ class ezcMailTransportSmtpTest extends ezcTestCase
 
     public function testWrapperMockCmdDataFail()
     {
-        $smtp = $this->getMock( 'ezcMailSmtpTransportWrapper', array( 'getReplyCode', 'sendData' ), array( self::HOST_PLAIN, self::USER_PLAIN, self::PASS_PLAIN, self::PORT_PLAIN ) );
+        $smtp = $this->getMock( 'ezcMailSmtpTransportWrapper', array( 'getReplyCode', 'sendData' ), array( self::$HOST_PLAIN, self::$USER_PLAIN, self::$PASS_PLAIN, self::$PORT_PLAIN ) );
 
         $smtp->expects( $this->any() )
              ->method( 'getReplyCode' )
@@ -297,7 +341,7 @@ class ezcMailTransportSmtpTest extends ezcTestCase
     // Tests sending a complete mail message.
     public function testFullMail()
     {
-        $transport = new ezcMailSmtpTransport( self::HOST_PLAIN, self::USER_PLAIN, self::PASS_PLAIN, self::PORT_PLAIN );
+        $transport = new ezcMailSmtpTransport( self::$HOST_PLAIN, self::$USER_PLAIN, self::$PASS_PLAIN, self::$PORT_PLAIN );
         try
         {
             $this->mail->subject = __CLASS__ . ':' . __FUNCTION__;
@@ -312,7 +356,7 @@ class ezcMailTransportSmtpTest extends ezcTestCase
     // Tests sending a complete mail message with CCs.
     public function testFullMailCc()
     {
-        $transport = new ezcMailSmtpTransport( self::HOST_PLAIN, self::USER_PLAIN, self::PASS_PLAIN, self::PORT_PLAIN );
+        $transport = new ezcMailSmtpTransport( self::$HOST_PLAIN, self::$USER_PLAIN, self::$PASS_PLAIN, self::$PORT_PLAIN );
         $this->mail->addCc( new ezcMailAddress( 'nospam@ez.no', 'Foster Cc' ) );
         try
         {
@@ -328,7 +372,7 @@ class ezcMailTransportSmtpTest extends ezcTestCase
     // Tests sending a complete mail message with BCCs.
     public function testFullMailBcc()
     {
-        $transport = new ezcMailSmtpTransport( self::HOST_PLAIN, self::USER_PLAIN, self::PASS_PLAIN, self::PORT_PLAIN );
+        $transport = new ezcMailSmtpTransport( self::$HOST_PLAIN, self::$USER_PLAIN, self::$PASS_PLAIN, self::$PORT_PLAIN );
         $this->mail->addBcc( new ezcMailAddress( 'nospam@ez.no', 'Foster Bcc' ) );
         try
         {
@@ -344,7 +388,7 @@ class ezcMailTransportSmtpTest extends ezcTestCase
     // Tests sending a complete mail message with CCs and BCCs.
     public function testFullMailCcBcc()
     {
-        $transport = new ezcMailSmtpTransport( self::HOST_PLAIN, self::USER_PLAIN, self::PASS_PLAIN, self::PORT_PLAIN );
+        $transport = new ezcMailSmtpTransport( self::$HOST_PLAIN, self::$USER_PLAIN, self::$PASS_PLAIN, self::$PORT_PLAIN );
         $this->mail->addCc( new ezcMailAddress( 'nospam@ez.no', 'Foster Cc' ) );
         $this->mail->addBcc( new ezcMailAddress( 'nospam@ez.no', 'Foster Bcc' ) );
         try
@@ -361,7 +405,7 @@ class ezcMailTransportSmtpTest extends ezcTestCase
     // Tests sending several complete mail messages.
     public function testFullMailMultiple()
     {
-        $transport = new ezcMailSmtpTransport( self::HOST_PLAIN, self::USER_PLAIN, self::PASS_PLAIN, self::PORT_PLAIN );
+        $transport = new ezcMailSmtpTransport( self::$HOST_PLAIN, self::$USER_PLAIN, self::$PASS_PLAIN, self::$PORT_PLAIN );
         try
         {
             $this->mail->subject = __CLASS__ . ':' . __FUNCTION__;
@@ -377,7 +421,7 @@ class ezcMailTransportSmtpTest extends ezcTestCase
     // Tests sending several complete mail messages with keep connection.
     public function testFullMailMultipleKeepConnection()
     {
-        $transport = new ezcMailSmtpTransport( self::HOST_PLAIN, self::USER_PLAIN, self::PASS_PLAIN, self::PORT_PLAIN );
+        $transport = new ezcMailSmtpTransport( self::$HOST_PLAIN, self::$USER_PLAIN, self::$PASS_PLAIN, self::$PORT_PLAIN );
         try
         {
             $transport->keepConnection();
@@ -410,7 +454,7 @@ class ezcMailTransportSmtpTest extends ezcTestCase
     // Tests sending a mail to an existing host with an invalid port.
     public function testInvalidPort()
     {
-        $transport = new ezcMailSmtpTransport( self::HOST_PLAIN, self::USER_PLAIN, self::PASS_PLAIN, 26 ); // wrong port
+        $transport = new ezcMailSmtpTransport( self::$HOST_PLAIN, self::$USER_PLAIN, self::$PASS_PLAIN, 26 ); // wrong port
 
         try
         {
@@ -428,7 +472,7 @@ class ezcMailTransportSmtpTest extends ezcTestCase
     // Tests sending a mail with empty to field.
     public function testInvalidMailToEmptyArray()
     {
-        $transport = new ezcMailSmtpTransport( self::HOST_PLAIN, self::USER_PLAIN, self::PASS_PLAIN, self::PORT_PLAIN );
+        $transport = new ezcMailSmtpTransport( self::$HOST_PLAIN, self::$USER_PLAIN, self::$PASS_PLAIN, self::$PORT_PLAIN );
         $this->mail->to = array();
         try
         {
@@ -445,7 +489,7 @@ class ezcMailTransportSmtpTest extends ezcTestCase
     // Tests sending a mail with to not set.
     public function testInvalidMailToNull()
     {
-        $transport = new ezcMailSmtpTransport( self::HOST_PLAIN, self::USER_PLAIN, self::PASS_PLAIN, self::PORT_PLAIN );
+        $transport = new ezcMailSmtpTransport( self::$HOST_PLAIN, self::$USER_PLAIN, self::$PASS_PLAIN, self::$PORT_PLAIN );
         try
         {
             $this->mail->to = null;
@@ -462,7 +506,7 @@ class ezcMailTransportSmtpTest extends ezcTestCase
     // Tests sending a complete mail message with Return-Path set.
     public function testFullMailReturnPath()
     {
-        $transport = new ezcMailSmtpTransport( self::HOST_PLAIN, self::USER_PLAIN, self::PASS_PLAIN, self::PORT_PLAIN );
+        $transport = new ezcMailSmtpTransport( self::$HOST_PLAIN, self::$USER_PLAIN, self::$PASS_PLAIN, self::$PORT_PLAIN );
         $this->mail->returnPath = new ezcMailAddress( 'returnpath@ez.no' );
         try
         {
@@ -482,11 +526,11 @@ class ezcMailTransportSmtpTest extends ezcTestCase
             $this->markTestSkipped( "PHP not compiled with --with-openssl." );
         }
 
-        $this->skipIfNotInNetwork( self::HOST_SSL, self::PORT_SSL );
+        $this->skipIfNotInNetwork( self::$HOST_SSL, self::$PORT_SSL );
 
         try
         {
-            $smtp = new ezcMailSmtpTransport( self::HOST_SSL, self::USER_SSL, self::PASS_SSL, null, array( 'connectionType' => ezcMailSmtpTransport::CONNECTION_SSL ) );
+            $smtp = new ezcMailSmtpTransport( self::$HOST_SSL, self::$USER_SSL, self::$PASS_SSL, self::$PORT_SSL, array( 'connectionType' => ezcMailSmtpTransport::CONNECTION_SSL ) );
             $this->mail->subject = __CLASS__ . ':' . __FUNCTION__;
             $smtp->send( $this->mail );
         }
@@ -503,11 +547,11 @@ class ezcMailTransportSmtpTest extends ezcTestCase
             $this->markTestSkipped( "PHP not compiled with --with-openssl." );
         }
 
-        $this->skipIfNotInNetwork( self::HOST_SSL, self::PORT_SSL );
+        $this->skipIfNotInNetwork( self::$HOST_SSL, self::$PORT_SSL );
 
         try
         {
-            $smtp = new ezcMailSmtpTransport( self::HOST_SSL, self::USER_SSL, self::PASS_SSL, self::PORT_SSL,
+            $smtp = new ezcMailSmtpTransport( self::$HOST_SSL, self::$USER_SSL, self::$PASS_SSL, self::$PORT_SSL,
                         array( 'connectionType' => ezcMailSmtpTransport::CONNECTION_SSL,
                                'connectionOptions' => array( 'wrapper_name' => array( 'option_name' => 'value' ) ) ) );
             $this->mail->subject = __CLASS__ . ':' . __FUNCTION__;
@@ -521,16 +565,21 @@ class ezcMailTransportSmtpTest extends ezcTestCase
 
     public function testConnectionSSLv2()
     {
+        if ( !in_array( 'sslv2', stream_get_transports() ) )
+        {
+            $this->markTestSkipped( 'PHP has no sslv2 stream transport (OpenSSL 1.1 and later dropped it).' );
+        }
+
         if ( !ezcBaseFeatures::hasExtensionSupport( 'openssl' ) )
         {
             $this->markTestSkipped( "PHP not compiled with --with-openssl." );
         }
 
-        $this->skipIfNotInNetwork( self::HOST_SSL, self::PORT_SSL );
+        $this->skipIfNotInNetwork( self::$HOST_SSL, self::$PORT_SSL );
 
         try
         {
-            $smtp = new ezcMailSmtpTransport( self::HOST_SSL, self::USER_SSL, self::PASS_SSL, null, array( 'connectionType' => ezcMailSmtpTransport::CONNECTION_SSLV2 ) );
+            $smtp = new ezcMailSmtpTransport( self::$HOST_SSL, self::$USER_SSL, self::$PASS_SSL, self::$PORT_SSL, array( 'connectionType' => ezcMailSmtpTransport::CONNECTION_SSLV2 ) );
             $this->mail->subject = __CLASS__ . ':' . __FUNCTION__;
             $smtp->send( $this->mail );
         }
@@ -542,16 +591,21 @@ class ezcMailTransportSmtpTest extends ezcTestCase
 
     public function testConnectionSSLv3()
     {
+        if ( !in_array( 'sslv3', stream_get_transports() ) )
+        {
+            $this->markTestSkipped( 'PHP has no sslv3 stream transport (OpenSSL 1.1 and later dropped it).' );
+        }
+
         if ( !ezcBaseFeatures::hasExtensionSupport( 'openssl' ) )
         {
             $this->markTestSkipped( "PHP not compiled with --with-openssl." );
         }
 
-        $this->skipIfNotInNetwork( self::HOST_SSL, self::PORT_SSL );
+        $this->skipIfNotInNetwork( self::$HOST_SSL, self::$PORT_SSL );
 
         try
         {
-            $smtp = new ezcMailSmtpTransport( self::HOST_SSL, self::USER_SSL, self::PASS_SSL, self::PORT_SSL, array( 'connectionType' => ezcMailSmtpTransport::CONNECTION_SSLV3 ) );
+            $smtp = new ezcMailSmtpTransport( self::$HOST_SSL, self::$USER_SSL, self::$PASS_SSL, self::$PORT_SSL, array( 'connectionType' => ezcMailSmtpTransport::CONNECTION_SSLV3 ) );
             $this->mail->subject = __CLASS__ . ':' . __FUNCTION__;
             $smtp->send( $this->mail );
         }
@@ -568,11 +622,11 @@ class ezcMailTransportSmtpTest extends ezcTestCase
             $this->markTestSkipped( "PHP not compiled with --with-openssl." );
         }
 
-        $this->skipIfNotInNetwork( self::HOST_SSL, self::PORT_SSL );
+        $this->skipIfNotInNetwork( self::$HOST_STARTTLS, self::$PORT_STARTTLS );
 
         try
         {
-            $smtp = new ezcMailSmtpTransport( self::HOST_SSL, self::USER_SSL, self::PASS_SSL, null, array( 'connectionType' => ezcMailSmtpTransport::CONNECTION_TLS ) );
+            $smtp = new ezcMailSmtpTransport( self::$HOST_STARTTLS, self::$USER_SSL, self::$PASS_SSL, self::$PORT_STARTTLS, array( 'connectionType' => ezcMailSmtpTransport::CONNECTION_TLS ) );
             $this->mail->subject = __CLASS__ . ':' . __FUNCTION__;
             $smtp->send( $this->mail );
         }
@@ -589,11 +643,11 @@ class ezcMailTransportSmtpTest extends ezcTestCase
             $this->markTestSkipped( "PHP not compiled with --with-openssl." );
         }
 
-        $this->skipIfNotInNetwork( self::HOST_SSL, self::PORT_SSL );
+        $this->skipIfNotInNetwork( self::$HOST_SSL, self::$PORT_SSL );
 
         try
         {
-            $smtp = new ezcMailSmtpTransport( self::HOST_SSL, self::USER_SSL, self::PASS_SSL, self::PORT_NO_AUTH, array( 'connectionType' => ezcMailSmtpTransport::CONNECTION_TLS ) );
+            $smtp = new ezcMailSmtpTransport( self::$HOST_SSL, self::$USER_SSL, self::$PASS_SSL, self::$PORT_NO_SMTP, array( 'connectionType' => ezcMailSmtpTransport::CONNECTION_TLS ) );
             $this->mail->subject = __CLASS__ . ':' . __FUNCTION__;
             $smtp->send( $this->mail );
             $this->fail( "Expected exception was not thrown" );
@@ -605,11 +659,11 @@ class ezcMailTransportSmtpTest extends ezcTestCase
 
     public function testConnectionPlain()
     {
-        $this->skipIfNotInNetwork( self::HOST_SSL, self::PORT_SSL );
+        $this->skipIfNotInNetwork( self::$HOST_STARTTLS, self::$PORT_STARTTLS );
 
         try
         {
-            $smtp = new ezcMailSmtpTransport( self::HOST_SSL, self::USER_SSL, self::PASS_SSL, null, array( 'connectionType' => ezcMailSmtpTransport::CONNECTION_PLAIN ) );
+            $smtp = new ezcMailSmtpTransport( self::$HOST_STARTTLS, self::$USER_SSL, self::$PASS_SSL, self::$PORT_STARTTLS, array( 'connectionType' => ezcMailSmtpTransport::CONNECTION_PLAIN ) );
             $this->mail->subject = __CLASS__ . ':' . __FUNCTION__;
             $smtp->send( $this->mail );
         }
@@ -621,7 +675,7 @@ class ezcMailTransportSmtpTest extends ezcTestCase
 
     public function testTransportProperties()
     {
-        $smtp = new ezcMailSmtpTransport( self::HOST_PLAIN, self::USER_PLAIN, self::PASS_PLAIN, self::PORT_PLAIN );
+        $smtp = new ezcMailSmtpTransport( self::$HOST_PLAIN, self::$USER_PLAIN, self::$PASS_PLAIN, self::$PORT_PLAIN );
 
         $options = $smtp->options;
         $smtp->options = new ezcMailSmtpTransportOptions();
@@ -666,7 +720,7 @@ class ezcMailTransportSmtpTest extends ezcTestCase
 
     public function testIsSet()
     {
-        $transport = new ezcMailSmtpTransport( self::HOST_PLAIN, self::USER_PLAIN, self::PASS_PLAIN, null, array( 'connectionType' => ezcMailSmtpTransport::CONNECTION_PLAIN ) );
+        $transport = new ezcMailSmtpTransport( self::$HOST_PLAIN, self::$USER_PLAIN, self::$PASS_PLAIN, null, array( 'connectionType' => ezcMailSmtpTransport::CONNECTION_PLAIN ) );
         $this->assertEquals( true, isset( $transport->user ) );
         $this->assertEquals( true, isset( $transport->password ) );
         $this->assertEquals( true, isset( $transport->senderHost ) );
@@ -679,30 +733,30 @@ class ezcMailTransportSmtpTest extends ezcTestCase
 
     public function testConstructorPort()
     {
-        $smtp = new ezcMailSmtpTransport( self::HOST_PLAIN, self::USER_PLAIN, self::PASS_PLAIN, null, array( 'connectionType' => ezcMailSmtpTransport::CONNECTION_PLAIN ) );
+        $smtp = new ezcMailSmtpTransport( self::$HOST_PLAIN, self::$USER_PLAIN, self::$PASS_PLAIN, null, array( 'connectionType' => ezcMailSmtpTransport::CONNECTION_PLAIN ) );
         $this->assertEquals( 25, $smtp->serverPort );
 
-        $smtp = new ezcMailSmtpTransport( self::HOST_PLAIN, self::USER_PLAIN, self::PASS_PLAIN, null, array( 'connectionType' => ezcMailSmtpTransport::CONNECTION_SSL ) );
-        $this->assertEquals( self::PORT_SSL, $smtp->serverPort );
+        $smtp = new ezcMailSmtpTransport( self::$HOST_PLAIN, self::$USER_PLAIN, self::$PASS_PLAIN, null, array( 'connectionType' => ezcMailSmtpTransport::CONNECTION_SSL ) );
+        $this->assertEquals( 465, $smtp->serverPort );
 
-        $smtp = new ezcMailSmtpTransport( self::HOST_PLAIN, self::USER_PLAIN, self::PASS_PLAIN, null, array( 'connectionType' => ezcMailSmtpTransport::CONNECTION_SSLV2 ) );
-        $this->assertEquals( self::PORT_SSL, $smtp->serverPort );
+        $smtp = new ezcMailSmtpTransport( self::$HOST_PLAIN, self::$USER_PLAIN, self::$PASS_PLAIN, null, array( 'connectionType' => ezcMailSmtpTransport::CONNECTION_SSLV2 ) );
+        $this->assertEquals( 465, $smtp->serverPort );
 
-        $smtp = new ezcMailSmtpTransport( self::HOST_PLAIN, self::USER_PLAIN, self::PASS_PLAIN, null, array( 'connectionType' => ezcMailSmtpTransport::CONNECTION_SSLV3 ) );
-        $this->assertEquals( self::PORT_SSL, $smtp->serverPort );
+        $smtp = new ezcMailSmtpTransport( self::$HOST_PLAIN, self::$USER_PLAIN, self::$PASS_PLAIN, null, array( 'connectionType' => ezcMailSmtpTransport::CONNECTION_SSLV3 ) );
+        $this->assertEquals( 465, $smtp->serverPort );
 
-        $smtp = new ezcMailSmtpTransport( self::HOST_PLAIN, self::USER_PLAIN, self::PASS_PLAIN, null, array( 'connectionType' => ezcMailSmtpTransport::CONNECTION_TLS ) );
-        $this->assertEquals( self::PORT_SSL, $smtp->serverPort );
+        $smtp = new ezcMailSmtpTransport( self::$HOST_PLAIN, self::$USER_PLAIN, self::$PASS_PLAIN, null, array( 'connectionType' => ezcMailSmtpTransport::CONNECTION_TLS ) );
+        $this->assertEquals( 465, $smtp->serverPort );
 
-        $smtp = new ezcMailSmtpTransport( self::HOST_PLAIN, self::USER_PLAIN, self::PASS_PLAIN, self::PORT_PLAIN, array( 'connectionType' => ezcMailSmtpTransport::CONNECTION_PLAIN ) );
-        $this->assertEquals( self::PORT_PLAIN, $smtp->serverPort );
+        $smtp = new ezcMailSmtpTransport( self::$HOST_PLAIN, self::$USER_PLAIN, self::$PASS_PLAIN, self::$PORT_PLAIN, array( 'connectionType' => ezcMailSmtpTransport::CONNECTION_PLAIN ) );
+        $this->assertEquals( self::$PORT_PLAIN, $smtp->serverPort );
     }
 
     public function testConstructorOptions()
     {
         try
         {
-            $smtp = new ezcMailSmtpTransport( self::HOST_PLAIN, self::USER_PLAIN, self::PASS_PLAIN, self::PORT_PLAIN, array( 'wrong_option' => ezcMailSmtpTransport::CONNECTION_TLS ) );
+            $smtp = new ezcMailSmtpTransport( self::$HOST_PLAIN, self::$USER_PLAIN, self::$PASS_PLAIN, self::$PORT_PLAIN, array( 'wrong_option' => ezcMailSmtpTransport::CONNECTION_TLS ) );
             $this->fail( "Expected exception was not thrown" );
         }
         catch ( ezcBasePropertyNotFoundException $e )
@@ -711,7 +765,7 @@ class ezcMailTransportSmtpTest extends ezcTestCase
 
         try
         {
-            $smtp = new ezcMailSmtpTransport( self::HOST_PLAIN, self::USER_PLAIN, self::PASS_PLAIN, self::PORT_PLAIN, array( 'connectionOptions' => 'wrong value' ) );
+            $smtp = new ezcMailSmtpTransport( self::$HOST_PLAIN, self::$USER_PLAIN, self::$PASS_PLAIN, self::$PORT_PLAIN, array( 'connectionOptions' => 'wrong value' ) );
             $this->fail( "Expected exception was not thrown" );
         }
         catch ( ezcBaseValueException $e )
@@ -720,13 +774,13 @@ class ezcMailTransportSmtpTest extends ezcTestCase
 
         $options = new ezcMailSmtpTransportOptions();
         $options->connectionType = ezcMailSmtpTransport::CONNECTION_SSL;
-        $smtp = new ezcMailSmtpTransport( self::HOST_PLAIN, self::USER_PLAIN, self::PASS_PLAIN, self::PORT_PLAIN, $options );
+        $smtp = new ezcMailSmtpTransport( self::$HOST_PLAIN, self::$USER_PLAIN, self::$PASS_PLAIN, self::$PORT_PLAIN, $options );
         $this->assertEquals( ezcMailSmtpTransport::CONNECTION_SSL, $smtp->options->connectionType );
 
         $options = new stdClass();
         try
         {
-            $smtp = new ezcMailSmtpTransport( self::HOST_PLAIN, self::USER_PLAIN, self::PASS_PLAIN, self::PORT_PLAIN, $options );
+            $smtp = new ezcMailSmtpTransport( self::$HOST_PLAIN, self::$USER_PLAIN, self::$PASS_PLAIN, self::$PORT_PLAIN, $options );
             $this->fail( 'Expected exception was not thrown.' );
         }
         catch ( ezcBaseValueException $e )

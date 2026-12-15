@@ -93,7 +93,9 @@ class ezcMailTransportFileTest extends ezcTestCase
     public function testStdIn()
     {
         $dataDir = dirname( __FILE__ ) . "/data/";
-        $phpPath = isset( $_SERVER["_"] ) ? $_SERVER["_"] : "/bin/env php";
+        // the PHP binary running the tests ($_SERVER['_'] is whatever the
+        // shell ran last, for example "nice" or "timeout")
+        $phpPath = PHP_BINARY;
         $scriptFile = "{$dataDir}/parse-script.php";
         $desc = array(
             0 => array( "pipe", "r" ),  // stdin
