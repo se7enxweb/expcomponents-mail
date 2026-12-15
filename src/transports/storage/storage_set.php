@@ -60,6 +60,13 @@
 class ezcMailStorageSet implements ezcMailParserSet
 {
     /**
+     * Holds the set whose mail sources are stored.
+     *
+     * @var ezcMailParserSet
+     */
+    private $set;
+
+    /**
      * Holds the pointer to the current file which holds the mail source.
      *
      * @var filepointer
@@ -162,7 +169,11 @@ class ezcMailStorageSet implements ezcMailParserSet
         }
 
         $line = $this->set->getNextLine();
-        fputs( $this->writer, $line );
+        // null marks the end of the mail: nothing to write
+        if ( $line !== null )
+        {
+            fputs( $this->writer, $line );
+        }
         return $line;
     }
 
