@@ -209,7 +209,10 @@ class ezcMailDkimSignerTest extends ezcTestCase
     {
         $signer = $this->signer( array( 'headers' => array( 'From', 'To', 'Bcc', 'Subject' ) ) );
         $sig = $signer->signatureHeader( $this->headers(), "x\r\n" );
-        $this->assertStringNotContainsStringIgnoringCase( 'bcc', $sig );
+        // Only the h= tag names the signed fields: the base64 of b= and bh= may contain "bcc" by chance.
+        $h = array_map( 'strtolower', explode( ':', preg_replace( '/\s+/', '', $this->tags( $sig )['h'] ) ) );
+        $this->assertNotContains( 'bcc', $h );
+        $this->assertContains( 'from', $h );
     }
 
     public function testFromIsAddedWhenNotConfigured()
