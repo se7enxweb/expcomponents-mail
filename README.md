@@ -15,7 +15,11 @@ are kept unchanged.
   so a project that requires the upstream package gets this one in its place.
 - It requires the Exponential forks of the components it builds on (`se7enxweb/expcomponents-base`),
   which replace their upstream packages in the same way.
-- The class names (`ezc*`) and the API are unchanged.
+- The class names (`ezc*`) and the upstream API are unchanged. The fork adds DKIM
+  signing (`ezcMailDkimSigner`, `ezcMail::$dkimSigner`), VERP return paths in the SMTP
+  transport (`ezcMailVerp`, options `verp` and `verpDelimiter`) and
+  `ezcMail::setListUnsubscribe()`; all of them are off unless configured
+  (`docs/tutorial.txt`).
 - Changes made in this fork are listed in `ChangeLog`.
 
 ## Installation

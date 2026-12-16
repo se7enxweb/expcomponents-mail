@@ -1,3 +1,30 @@
+1.10.9 - Tuesday 15 December 2026
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+- Added: DKIM signing of outgoing mail (RFC 6376, rsa-sha256, relaxed/relaxed
+  canonicalization): ezcMailDkimSigner with ezcMailDkimOptions (domain,
+  selector, privateKeyFile, passphrase, headers, identity, timestamp,
+  expiration) and the property ezcMail::$dkimSigner. ezcMail::generate() signs
+  headers and body once, so every transport that sends the generated text
+  sends a signed mail; the MTA transport signs the To and Subject fields it
+  passes to mail() and puts the signature first among the additional headers.
+  From is always signed, Bcc never. Neither the key nor the passphrase appear
+  in exception messages. Off unless a signer is set; needs ext/openssl.
+- Added: VERP return paths in the SMTP transport: with the options verp
+  (default false) and verpDelimiter ('+' or '-') and a return path on the
+  mail, the transport sends one SMTP transaction per recipient with the
+  envelope sender bounces+joe=example.net@example.org. The helper class
+  ezcMailVerp encodes and decodes these addresses and opaque tags, and
+  rejects anything that does not match instead of guessing.
+- Added: ezcMail::setListUnsubscribe() sets List-Unsubscribe (RFC 2369) and,
+  for one-click unsubscribing, List-Unsubscribe-Post (RFC 8058). Every address
+  is checked before a header changes.
+- Added: Tutorial sections on DKIM signing, VERP return paths and
+  List-Unsubscribe.
+- Fixed: The Bcc test of the DKIM signer checks only the signed header list
+  (h=); the base64 of the signature could contain "bcc" by chance. Tests only.
+
+
 1.10.8 - Tuesday 15 December 2026
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
